@@ -27,7 +27,6 @@ github.com/besser82/libxcrypt
 perl.org@~5.44
 openssl.org
 curl.se
-gnu.org/bison
 gnu.org/gmp
 gnu.org/mpfr
 gnu.org/mpc
@@ -76,6 +75,11 @@ tcl-lang.org
 python.org
 gnome.org/libxml2
 gnu.org/gettext
+# ⛔ bison MOVED DOWN FROM 13 TO FOLLOW gettext, which its recipe now needs:
+# `zpkb closure --check-order` reported "gnu.org/bison is built at 13 and needs
+# gnu.org/gettext at 47", one edge out of order outside any cycle, and the
+# lane was red on main. flex (below) follows it, as before.
+gnu.org/bison
 github.com/westes/flex
 # binutils before gcc, and zip after gcc: each is a build dependency now.
 gnu.org/binutils
