@@ -328,10 +328,11 @@ jobs:
       # Pinned to a zpkb TAG, not @main: the closure it walks is zpkb's, so a
       # zpkb change must not redden an unrelated PR (go-zpkg/packages#480).
       # Bump it deliberately, together with seed/order.txt.
-      - name: the seed order honours every edge outside a cycle
+      - name: the seed order honours every edge outside a cycle, and every edge it gives up is accepted
         run: |
-          go run github.com/go-zpkg/zpkb/cmd/zpkb@v0.97.0 closure --build \
+          go run github.com/go-zpkg/zpkb/cmd/zpkb@v0.123.1 closure --build \
             --check-order seed/order.txt \
+            --accept-given-up seed/order-given-up.txt \
             --recipe-dir "$RUNNER_TEMP/pantry" \
             --overlay "$RUNNER_TEMP/overlay" \
             --overrides overrides \

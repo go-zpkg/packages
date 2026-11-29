@@ -1,0 +1,26 @@
+# The edges seed/order.txt gives up, each INSIDE a dependency cycle, read by
+# `zpkb closure --check-order seed/order.txt --accept-given-up seed/order-given-up.txt`.
+#
+#   PROJECT -> DEPENDENCY  # why the cycle cannot be avoided
+#
+# An edge the order gives up that is not listed here FAILS the run: a new cycle,
+# or an edge that became avoidable and was left to hide inside one (python.org ->
+# tcl-lang.org/tk sat in a 15-member cycle that way until go-zpkg/recipes#394
+# split tkinter out). A listed edge the order no longer gives up FAILS too:
+# delete the line, the ceiling is lower. Measured 2026-11-29 against recipes main
+# after #394: 4 edges in 2 cycles.
+
+# Cycle 1: curl.se, gnu.org/gettext, gnu.org/libidn2, rockdaboot.github.io/libpsl.
+#   curl.se -> libidn2, libpsl   (declared runtime dependencies: IDN and PSL support)
+#   libidn2 -> gettext           (libidn2 needs gettext's libintl and tools)
+#   libpsl -> libidn2, gettext   (same)
+#   gettext -> curl.se           (projects/gnu.org/gettext: bin/spit is compiled only with libcurl)
+# Some edge of the loop must be given up. The order builds curl.se (12) before
+# libidn2, libpsl and gettext, so it gives up curl.se's edges to them, plus
+# libidn2 -> gettext, which the order puts after libidn2.
+curl.se -> gnu.org/libidn2 # curl.se needs IDN support and libidn2 needs gettext, which needs libcurl for spit: one edge of that loop has to be built without its partner
+curl.se -> rockdaboot.github.io/libpsl # curl.se needs libpsl, which needs libidn2 and gettext, and gettext needs libcurl: same loop
+gnu.org/libidn2 -> gnu.org/gettext # libidn2 needs gettext (libintl, msgfmt) and gettext needs curl.se for spit, which needs libidn2: same loop
+
+# Cycle 2: github.com/besser82/libxcrypt, perl.org.
+github.com/besser82/libxcrypt -> perl.org # libxcrypt's build needs perl, and perl links libcrypt (libxcrypt) and verifies it at the end of its own build: neither has a prior copy in a first pass
