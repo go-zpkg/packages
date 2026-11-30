@@ -851,7 +851,21 @@ jobs:
           lp="$(dirname "$lo")"
           # I18NPATH (localedef(1)) lets `copy "i18n_ctype"` inside locales/C
           # resolve; LC_ALL=C silences the runner's unset-locale warnings.
-          $SUDO env LC_ALL=C I18NPATH="$i18n/locales" chroot "$r" "$lo" --library-path "$lp" "$ld" --no-archive --no-hard-links -i "$i18n/locales/C" -f "$cm" C.UTF-8
+          #
+          # Where this glibc reads compiled locales: <prefix>/lib/locale, with
+          # the prefix compiled into it. The seed's PT_INTERP is
+          # <prefix>/lib/glibc-X/ld-linux-*, so the prefix is read from that
+          # string (measured: /opt/gnu.org/glibc/v2.44.0+brewing, a directory
+          # the rootfs does not have, hence "cannot write output files to
+          # C.UTF-8"). The directory is created and localedef is given the
+          # absolute output path (localedef(1): an outputpath with a slash is
+          # used as given); the `locale -a` gate below still proves the seed
+          # glibc finds the result.
+          ip="$(readelf -p .interp "$r$ld" | grep -o '/[^ ]*')"
+          cl="${ip%/glibc-*}/locale"
+          echo "seed glibc compiled-locale directory: $cl"
+          $SUDO mkdir -p "$r$cl"
+          $SUDO env LC_ALL=C I18NPATH="$i18n/locales" chroot "$r" "$lo" --library-path "$lp" "$ld" --no-archive --no-hard-links -i "$i18n/locales/C" -f "$cm" "$cl/C.UTF-8"
           $SUDO env LC_ALL=C chroot "$r" "$lo" --library-path "$lp" "$lc" -a > "$RUNNER_TEMP/seed-locales.txt"
           echo "locale -a in the seed rootfs:"
           cat "$RUNNER_TEMP/seed-locales.txt"
