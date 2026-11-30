@@ -818,7 +818,13 @@ jobs:
             exit 1
           fi
           cm="$i18n/charmaps/UTF-8"
-          [ -f "$r$cm" ] || cm="$cm.gz"
+          if [ ! -f "$r$cm" ]; then
+            # localedef reads a plain charmap only (measured: it parsed the
+            # gzip bytes of UTF-8.gz as charmap text), so expand it first.
+            $SUDO mkdir -p "$r/tmp"
+            gzip -dc "$r$cm.gz" | $SUDO tee "$r/tmp/seed-UTF-8.charmap" > /dev/null
+            cm="/tmp/seed-UTF-8.charmap"
+          fi
           # Run both programs THROUGH the seed glibc's own loader. A seed ELF
           # names PT_INTERP=/lib64/ld-linux-*, and execve(2) ERRORS lists
           # ENOENT for "The ELF interpreter was not found": chroot reported
@@ -835,7 +841,7 @@ jobs:
           echo "seed loader: ${lo:-none}"
           for f in "$r$ld" "$r$lc"; do
             echo "PT_INTERP of ${f#"$r"}:"
-            readelf -l "$f" | grep -A1 INTERP || true
+            readelf -p .interp "$f" || true
           done
           if [ -z "$lo" ]; then
             echo "::error::seed glibc $g has no loader under lib/glibc-*"
@@ -843,8 +849,10 @@ jobs:
             exit 1
           fi
           lp="$(dirname "$lo")"
-          $SUDO chroot "$r" "$lo" --library-path "$lp" "$ld" --no-archive --no-hard-links -i "$i18n/locales/C" -f "$cm" C.UTF-8
-          $SUDO chroot "$r" "$lo" --library-path "$lp" "$lc" -a > "$RUNNER_TEMP/seed-locales.txt"
+          # I18NPATH (localedef(1)) lets `copy "i18n_ctype"` inside locales/C
+          # resolve; LC_ALL=C silences the runner's unset-locale warnings.
+          $SUDO env LC_ALL=C I18NPATH="$i18n/locales" chroot "$r" "$lo" --library-path "$lp" "$ld" --no-archive --no-hard-links -i "$i18n/locales/C" -f "$cm" C.UTF-8
+          $SUDO env LC_ALL=C chroot "$r" "$lo" --library-path "$lp" "$lc" -a > "$RUNNER_TEMP/seed-locales.txt"
           echo "locale -a in the seed rootfs:"
           cat "$RUNNER_TEMP/seed-locales.txt"
           if ! grep -qix 'C\.utf-\?8' "$RUNNER_TEMP/seed-locales.txt"; then
