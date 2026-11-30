@@ -767,6 +767,67 @@ jobs:
             ${SEED_FROM:+--seed-from "$SEED_FROM" --seed-ledger "$RUNNER_TEMP/seed-ledger.json"} \
             --container
 
+      # A SEED PASS's glibc comes from go-pkgx, which ships no compiled locale:
+      # `locale -a` lists C and POSIX only, and a package test that needs a
+      # UTF-8 locale (gnu.org/sed's multibyte test) cannot run. go-pkgx is
+      # another org's signed registry, so the locale is generated HERE, from
+      # the seed glibc's own localedef, into the directory that glibc reads
+      # (localedef with no --prefix writes to the compiled-in complocaledir).
+      #
+      # The recipe is glibc's own: localedata/Makefile (glibc 2.43 tag, the
+      # `build-one-locale` define, lines 552-569) runs
+      #   localedef --no-archive --no-hard-links -i locales/C \
+      #     -f charmaps/UTF-8 C.UTF-8
+      # for each SUPPORTED locale, and lists C.UTF-8 at line 313. localedef(1)
+      # documents -i inputfile, -f charmapfile and --no-archive.
+      #
+      # Seed only: every other pass stages OUR glibc, which is not touched.
+      # The last command is the gate: a seed environment without C.UTF-8 in
+      # `locale -a` FAILS the job here rather than at a test far downstream.
+      - name: seed rootfs - generate the C.UTF-8 locale
+        if: env.SOVEREIGN_ON == '1' && env.SEED_FROM != ''
+        run: |
+          SUDO=""; [ "$(id -u)" -eq 0 ] || SUDO="sudo"
+          r="$RUNNER_TEMP/rootfs"
+          g=""
+          for d in "$r"/zpkg/gnu.org/glibc/v*; do g="${d#"$r"}"; done
+          if [ -z "$g" ]; then
+            echo "::error::seed rootfs has no gnu.org/glibc under $r/zpkg"
+            exit 1
+          fi
+          ld=""
+          for f in "$g/libexec/glibc-bin/localedef" "$g/bin/localedef" "$g/sbin/localedef"; do
+            if [ -x "$r$f" ]; then ld="$f"; break; fi
+          done
+          lc=""
+          for f in "$g/libexec/glibc-bin/locale" "$g/bin/locale"; do
+            if [ -x "$r$f" ]; then lc="$f"; break; fi
+          done
+          if [ -z "$ld" ] || [ -z "$lc" ]; then
+            echo "::error::seed glibc $g ships no localedef/locale; found localedef='$ld' locale='$lc'"
+            ls "$r$g" "$r$g/libexec/glibc-bin" "$r$g/bin" || true
+            exit 1
+          fi
+          i18n=""
+          for d in "$g/share/i18n" "$g/share/locale-src"; do
+            if [ -f "$r$d/locales/C" ] && { [ -f "$r$d/charmaps/UTF-8" ] || [ -f "$r$d/charmaps/UTF-8.gz" ]; }; then i18n="$d"; break; fi
+          done
+          if [ -z "$i18n" ]; then
+            echo "::error::seed glibc $g ships no localedata (share/i18n/locales/C and charmaps/UTF-8): C.UTF-8 cannot be compiled from it"
+            ls "$r$g/share" || true
+            exit 1
+          fi
+          cm="$i18n/charmaps/UTF-8"
+          [ -f "$r$cm" ] || cm="$cm.gz"
+          $SUDO chroot "$r" "$ld" --no-archive --no-hard-links -i "$i18n/locales/C" -f "$cm" C.UTF-8
+          $SUDO chroot "$r" "$lc" -a > "$RUNNER_TEMP/seed-locales.txt"
+          echo "locale -a in the seed rootfs:"
+          cat "$RUNNER_TEMP/seed-locales.txt"
+          if ! grep -qix 'C\.utf-\?8' "$RUNNER_TEMP/seed-locales.txt"; then
+            echo "::error::C.UTF-8 is not listed by the seed glibc's 'locale -a' after localedef"
+            exit 1
+          fi
+
       # PASS 2: a pass that consumes a seed pass's output (extra_trusted_keys)
       # may stage ONLY artifacts whose signed provenance says they were built
       # from a seed. One that does not fails the whole pass, and all of them
