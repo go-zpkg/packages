@@ -863,9 +863,19 @@ jobs:
           # glibc finds the result.
           ip="$(readelf -p .interp "$r$ld" | grep -o '/[^ ]*')"
           cl="${ip%/glibc-*}/locale"
-          echo "seed glibc compiled-locale directory: $cl"
-          $SUDO mkdir -p "$r$cl"
-          $SUDO env LC_ALL=C I18NPATH="$i18n/locales" chroot "$r" "$lo" --library-path "$lp" "$ld" --no-archive --no-hard-links -i "$i18n/locales/C" -f "$cm" "$cl/C.UTF-8"
+          # Measured: writing only to the PT_INTERP-derived directory left
+          # `locale -a` at "C POSIX", so the running libc reads another one.
+          # Its compiled-in complocaledir is a string inside libc.so.6; list
+          # those, and write the locale to each (every one is a directory this
+          # glibc may read), then let the `locale -a` gate decide.
+          echo "libc.so.6 locale-directory strings:"
+          grep -a -o '/[[:print:]]*/lib/locale' "$r$lp/libc.so.6" || true
+          cands="$cl $(grep -a -o '/[[:print:]]*/lib/locale' "$r$lp/libc.so.6" || true)"
+          for d in $cands; do
+            echo "seed glibc compiled-locale directory: $d"
+            $SUDO mkdir -p "$r$d"
+            $SUDO env LC_ALL=C I18NPATH="$i18n/locales" chroot "$r" "$lo" --library-path "$lp" "$ld" --no-archive --no-hard-links -i "$i18n/locales/C" -f "$cm" "$d/C.UTF-8"
+          done
           $SUDO env LC_ALL=C chroot "$r" "$lo" --library-path "$lp" "$lc" -a > "$RUNNER_TEMP/seed-locales.txt"
           echo "locale -a in the seed rootfs:"
           cat "$RUNNER_TEMP/seed-locales.txt"
