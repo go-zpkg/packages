@@ -60,8 +60,8 @@ jobs:
       - name: govulncheck, judged by vulngate
         run: |
           set -eu
-          go install golang.org/x/vuln/cmd/govulncheck@latest
-          go install github.com/go-fleettools/fleettools/cmd/vulngate@v0.23.0
+          go -C "${{ github.workspace }}/tools/govulncheck" install golang.org/x/vuln/cmd/govulncheck
+          go -C "${{ github.workspace }}/tools/vulngate" install github.com/go-fleettools/fleettools/cmd/vulngate
           BIN="$(go env GOPATH)/bin"
           "$BIN/govulncheck" -format json ./... > "$RUNNER_TEMP/vuln.json" || true
           test -s "$RUNNER_TEMP/vuln.json" || { echo "::error::govulncheck wrote nothing at all"; exit 1; }
@@ -139,7 +139,7 @@ jobs:
       # find its corpus reports the same "no problems" as one that read it all.
       - name: every advisory record is usable
         run: |
-          go run github.com/go-zpkg/zpkb/cmd/zpkb@main advisories \
+          "$(go -C "${{ github.workspace }}/tools/zpkb" tool -n github.com/go-zpkg/zpkb/cmd/zpkb)" advisories \
             --dir advisories --list
 
       # A FRESH clone every time, because a patch already applied does not
@@ -150,7 +150,7 @@ jobs:
           git clone --depth 1 https://github.com/pkgxdev/pantry "$RUNNER_TEMP/pantry"
           # GONOPROXY (workflow env:): a proxy-cached `@main` can be an older
           # zpkb, and "unknown subcommand" is a confusing way to learn that.
-          go run github.com/go-zpkg/zpkb/cmd/zpkb@main overrides \
+          "$(go -C "${{ github.workspace }}/tools/zpkb" tool -n github.com/go-zpkg/zpkb/cmd/zpkb)" overrides \
             --dir overrides --recipe-dir "$RUNNER_TEMP/pantry"
 
       # The step above leaves a pantry with every override applied — which is
@@ -286,7 +286,7 @@ jobs:
         run: |
           rm -rf "$RUNNER_TEMP/recipes-live"
           git clone --depth 1 https://github.com/go-zpkg/recipes "$RUNNER_TEMP/recipes-live"
-          go run github.com/go-zpkg/zpkb/cmd/zpkb@v0.91.0 lint \
+          "$(go -C "${{ github.workspace }}/tools/zpkb-v0.91.0" tool -n github.com/go-zpkg/zpkb/cmd/zpkb)" lint \
             --dir "$RUNNER_TEMP/recipes-live" --overrides overrides
 
       # The seed order is a human artefact with a machine-checkable property.
@@ -330,7 +330,7 @@ jobs:
       # Bump it deliberately, together with seed/order.txt.
       - name: the seed order honours every edge outside a cycle, and every edge it gives up is accepted
         run: |
-          go run github.com/go-zpkg/zpkb/cmd/zpkb@v0.123.1 closure --build \
+          "$(go -C "${{ github.workspace }}/tools/zpkb-v0.123.1" tool -n github.com/go-zpkg/zpkb/cmd/zpkb)" closure --build \
             --check-order seed/order.txt \
             --accept-given-up seed/order-given-up.txt \
             --recipe-dir "$RUNNER_TEMP/pantry" \
@@ -414,7 +414,7 @@ jobs:
       # refuses rather than skipping if it ever stops doing so.
       - name: actionlint, judged by ./wflintgate
         run: |
-          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          go -C "${{ github.workspace }}/tools/actionlint" install github.com/rhysd/actionlint/cmd/actionlint
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
       - run: go run ./wflintgate
 

@@ -67,7 +67,7 @@ jobs:
       # proxy can serve a stale cached @main.
       - name: install pkgm (static)
         run: |
-          CGO_ENABLED=0 go install github.com/go-zpkg/zpkm@main
+          CGO_ENABLED=0 go -C "${{ github.workspace }}/tools/zpkb" install github.com/go-zpkg/zpkm
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       - name: FROM-scratch coverage panel

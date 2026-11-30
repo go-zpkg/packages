@@ -127,8 +127,8 @@ jobs:
       # by the code that answers it best today.
       - name: install zpkb and zpks
         run: |
-          go install github.com/go-zpkg/zpkb/cmd/zpkb@main
-          go install github.com/go-zpkg/zpkx/cmd/zpks@main
+          go -C "${{ github.workspace }}/tools/zpkb" install github.com/go-zpkg/zpkb/cmd/zpkb
+          go -C "${{ github.workspace }}/tools/zpkb" install github.com/go-zpkg/zpkx/cmd/zpks
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       # PULL the published catalogue rather than build one: this audits what

@@ -77,9 +77,9 @@ jobs:
       # `zpkx` and `zpkm`. See sovereign.yml, where exactly this was missed.
       - name: build zpkb, zpkx and zpkm (static)
         run: |
-          CGO_ENABLED=0 go install github.com/go-zpkg/zpkb/cmd/zpkb@main
-          CGO_ENABLED=0 go install github.com/go-zpkg/zpkx@main
-          CGO_ENABLED=0 go install github.com/go-zpkg/zpkm@main
+          CGO_ENABLED=0 go -C "${{ github.workspace }}/tools/zpkb" install github.com/go-zpkg/zpkb/cmd/zpkb
+          CGO_ENABLED=0 go -C "${{ github.workspace }}/tools/zpkb" install github.com/go-zpkg/zpkx
+          CGO_ENABLED=0 go -C "${{ github.workspace }}/tools/zpkb" install github.com/go-zpkg/zpkm
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       - name: clone pantry
