@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"errors"
+	"os"
+	"os/exec"
 	"strings"
 	"testing"
 )
@@ -62,5 +64,40 @@ func TestRun(t *testing.T) {
 	getconf = func() (string, error) { return "", errors.New("boom") }
 	if rc := run([]string{"2.41"}); rc != 1 || !strings.Contains(errb.String(), "GNU_LIBC_VERSION: boom") {
 		t.Fatalf("getconf error must fail: rc=%d err=%q", rc, errb.String())
+	}
+}
+
+// realGetconf is the default, captured before other tests replace it.
+var realGetconf = getconf
+
+// The default getconf runs the real program: present on glibc hosts, absent
+// elsewhere, in which case the error path is what is asserted.
+func TestRealGetconf(t *testing.T) {
+	out, err := realGetconf()
+	if _, lerr := exec.LookPath("getconf"); lerr != nil {
+		if err == nil {
+			t.Fatalf("no getconf on PATH but no error: %q", out)
+		}
+		return
+	}
+	if err != nil {
+		t.Skipf("getconf GNU_LIBC_VERSION unsupported here: %v", err)
+	}
+	if !strings.HasPrefix(out, "glibc ") {
+		t.Fatalf("getconf = %q, want a glibc version", out)
+	}
+}
+
+func TestMainExits(t *testing.T) {
+	oldExit, oldArgs, oldOut, oldErr, oldGet := osExit, os.Args, stdout, stderr, getconf
+	t.Cleanup(func() { osExit, os.Args, stdout, stderr, getconf = oldExit, oldArgs, oldOut, oldErr, oldGet })
+	got := -1
+	osExit = func(c int) { got = c }
+	stdout, stderr = &bytes.Buffer{}, &bytes.Buffer{}
+	getconf = func() (string, error) { return "glibc 2.41\n", nil }
+	os.Args = []string{"glibcfloor", "2.41"}
+	main()
+	if got != 0 {
+		t.Fatalf("exit = %d, want 0", got)
 	}
 }
