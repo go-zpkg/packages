@@ -136,12 +136,12 @@ jobs:
             # back below, so this job cannot drift from what `zpkm image`
             # promises an end user.
             cf="$work/Containerfile"
-            pkgm image -overlay "$OVERLAY" "$proj" > "$cf"
+            "$PKGM" image -overlay "$OVERLAY" "$proj" > "$cf"
             mapfile -t SCRATCH_ENV < <(sed -n 's/^ENV //p' "$cf")
             mapfile -t INSTALL_ARGV < <(sed -n 's/^RUN //p' "$cf" | jq -r ".[]")
             mapfile -t RUN_ARGV < <(sed -n 's/^ENTRYPOINT //p' "$cf" | jq -r ".[]")
             if [ "${#INSTALL_ARGV[@]}" -eq 0 ] || [ "${#RUN_ARGV[@]}" -eq 0 ]; then
-              echo "FAILED $proj (pkgm image emitted no RUN/ENTRYPOINT)"; FAIL="$FAIL $proj"
+              echo "FAILED $proj (zpkm image emitted no RUN/ENTRYPOINT)"; FAIL="$FAIL $proj"
               echo "::endgroup::"; continue
             fi
             # An EMPTY root: /pkgm, a place for temp files, the resolver
@@ -156,7 +156,8 @@ jobs:
             root="$work/$tag"; rm -rf "$root"
             mkdir -p "$root/root" "$root/etc" "$root/tmp" "$root/dev"; chmod 1777 "$root/tmp"
             cp /etc/resolv.conf "$root/etc/resolv.conf"
-            cp "$PKGM" "$root/pkgm"; chmod 755 "$root/pkgm"
+            # `zpkm image` names the binary /zpkm in its RUN/ENTRYPOINT.
+            cp "$PKGM" "$root/zpkm"; chmod 755 "$root/zpkm"
             # A failed install == the closure is not fully published for amd64 yet
             # (a coverage gap, not a regression). Guarded so `bash -e` never aborts
             # the panel mid-loop — every witness is exercised.
