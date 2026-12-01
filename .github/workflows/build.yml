@@ -861,24 +861,17 @@ jobs:
           # absolute output path (localedef(1): an outputpath with a slash is
           # used as given); the `locale -a` gate below still proves the seed
           # glibc finds the result.
+          #
+          # CORRECTION, measured by listing the locale strings of libc.so.6
+          # and of the locale program: the compiled-in directory is NOT
+          # <prefix>/lib/locale but <prefix>/lib/glibc-X/locale (next to the
+          # loader), with <that>/locale-archive. Writing to <prefix>/lib/locale
+          # left `locale -a` at "C POSIX".
           ip="$(readelf -p .interp "$r$ld" | grep -o '/[^ ]*')"
-          cl="${ip%/glibc-*}/locale"
-          # Measured: writing only to the PT_INTERP-derived directory left
-          # `locale -a` at "C POSIX", so the running libc reads another one.
-          # Its compiled-in complocaledir is a string inside libc.so.6; list
-          # those, and write the locale to each (every one is a directory this
-          # glibc may read), then let the `locale -a` gate decide.
-          ls -l "$r$lp/libc.so.6" || true
-          for b in "$r$lp/libc.so.6" "$r$lc"; do
-            echo "locale strings in ${b#"$r"}:"
-            grep -a -o '/[[:print:]]*locale[[:print:]]*' "$b" || true
-          done
-          cands="$cl $(grep -a -h -o '/[[:print:]]*lib/locale' "$r$lp/libc.so.6" "$r$lc" || true)"
-          for d in $cands; do
-            echo "seed glibc compiled-locale directory: $d"
-            $SUDO mkdir -p "$r$d"
-            $SUDO env LC_ALL=C I18NPATH="$i18n/locales" chroot "$r" "$lo" --library-path "$lp" "$ld" --no-archive --no-hard-links -i "$i18n/locales/C" -f "$cm" "$d/C.UTF-8"
-          done
+          cl="$(dirname "$ip")/locale"
+          echo "seed glibc compiled-locale directory: $cl"
+          $SUDO mkdir -p "$r$cl"
+          $SUDO env LC_ALL=C I18NPATH="$i18n/locales" chroot "$r" "$lo" --library-path "$lp" "$ld" --no-archive --no-hard-links -i "$i18n/locales/C" -f "$cm" "$cl/C.UTF-8"
           $SUDO env LC_ALL=C chroot "$r" "$lo" --library-path "$lp" "$lc" -a > "$RUNNER_TEMP/seed-locales.txt"
           echo "locale -a in the seed rootfs:"
           cat "$RUNNER_TEMP/seed-locales.txt"
