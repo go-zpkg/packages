@@ -194,7 +194,7 @@ jobs:
     # The matrix generator has to run somewhere too: when GitHub's pool is the
     # thing that is unavailable, pinning this to ubuntu-latest queues the whole
     # workflow before it has decided anything.
-    runs-on: ${{ github.event.inputs.runner == 'github' && 'ubuntu-latest' || fromJSON('["self-hosted","incus","amd64"]') }}
+    runs-on: ${{ github.event.inputs.runner == 'github' && 'ubuntu-latest' || fromJSON('["self-hosted","openstack","amd64"]') }}
     outputs:
       matrix: ${{ steps.gen.outputs.matrix }}
     steps:
@@ -329,7 +329,7 @@ jobs:
           # binary ~3x — the gap is qemu's per-process start-up, which configure
           # scripts pay thousands of times. Pass `runner: github` for the arm
           # runners GitHub bills for when a recipe is too slow to emulate.
-          SELF='{"runner":["self-hosted","incus","amd64"],"platform":"linux/x86-64","slug":"linux-x86-64","container":""}'
+          SELF='{"runner":["self-hosted","openstack","amd64"],"platform":"linux/x86-64","slug":"linux-x86-64","container":""}'
           # Our aarch64 pool is EMULATED (the host is amd64). qemu_va is what
           # makes a build possible there at all: our gnu.org/bash carries bash's
           # own sbrk-based malloc and cannot allocate under qemu's default
@@ -461,6 +461,16 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with: { go-version: '1.27.4' }
 
+      # The glibc floor, ENFORCED. With `container: ""` the artifacts link
+      # against whatever glibc the runner image carries. The floor is 2.41:
+      # debian trixie, the image of the Incus lane this pool replaced (read from
+      # the successful amd64 job 142728992226 of run 46671588847, apt
+      # `trixie/main` lines; and the comment in `setup` above). A newer image
+      # fails here instead of silently raising what the artifacts need.
+      - name: glibc floor
+        if: matrix.slug == 'linux-x86-64' && matrix.container == ''
+        run: go run ./glibcfloor 2.41
+
       # OUR pkgx, not upstream's. Upstream resolves dependencies from its own
       # bundled pantry, so neither overrides/ nor ZPKG_RECIPES_OVERLAY reaches it:
       # zpkb passes `+perl.org~5.42` (the pin texinfo's XS modules need) and
@@ -538,11 +548,12 @@ jobs:
       # namespace, and nothing it links against reaches the build. See
       # builder/README.md, and .github/workflows/sovereign.yml for the job that
       # proves one recipe end to end.
-      # A zot pull-through cache runs on the pool host, bound to the Incus
-      # bridge. Staging the toolchain pulls ~2 GiB (llvm.org alone is ~1.7), and
-      # every job on this machine would otherwise pull it from ghcr again.
+      # A zot pull-through cache runs on the garm-ci host (157.136.251.172),
+      # reachable only from the runners' subnet and security group. Staging the
+      # toolchain pulls ~2 GiB (llvm.org alone is ~1.7), and every job on the
+      # pool would otherwise pull it from ghcr again.
       # Detected rather than configured: a GitHub-hosted runner cannot reach
-      # 10.46.81.1 and simply keeps ghcr. Signature verification is unaffected —
+      # 157.136.251.172:5111 and simply keeps ghcr. Signature verification is unaffected —
       # zot proxies the cosign referrer along with the artifact.
       # Unconditional: it only sets environment. A build that is NOT sovereign
       # still pulls its dependency artifacts from our registry, and gating this on
@@ -686,9 +697,9 @@ jobs:
           # (oci_to) first, so dependents of an in-run artifact resolve it, then
           # the go-zpkg registry (dist_from). go-pkgx is refused there.
           echo "ZPKG_DIST=$DIST_LIST" >> "$GITHUB_ENV"
-          if curl -fsS -m 3 http://10.46.81.1:5111/v2/ >/dev/null 2>&1; then
+          if curl -fsS -m 3 http://157.136.251.172:5111/v2/ >/dev/null 2>&1; then
             echo "pull-through cache answers — artifacts will be pulled through it"
-            echo "ZPKG_CACHE=oci://http://10.46.81.1:5111/go-zpkg/packages" >> "$GITHUB_ENV"
+            echo "ZPKG_CACHE=oci://http://157.136.251.172:5111/go-zpkg/packages" >> "$GITHUB_ENV"
           else
             echo "no cache on this runner — artifacts come straight from ghcr"
           fi
@@ -1315,7 +1326,7 @@ jobs:
           path: ${{ env.STAGE_DIR }}
           if-no-files-found: error
 
-      # The smoke registry (oci://http://10.46.81.1:5111) and a loopback seed
+      # The smoke registry (oci://http://157.136.251.172:5111) and a loopback seed
       # registry are not reachable from a GitHub-hosted runner, so those two keep
       # a path that needs no secret: this job pushes UNAUTHENTICATED. It used to
       # push UNSIGNED too, which left every artifact made here unreadable by a

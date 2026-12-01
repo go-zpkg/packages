@@ -58,7 +58,7 @@ env:
 
 jobs:
   reproduce:
-    runs-on: ${{ github.event.inputs.arch == 'aarch64' && fromJSON('["self-hosted","incus","arm64"]') || fromJSON('["self-hosted","incus","amd64"]') }}
+    runs-on: ${{ github.event.inputs.arch == 'aarch64' && fromJSON('["self-hosted","incus","arm64"]') || fromJSON('["self-hosted","openstack","amd64"]') }}
     timeout-minutes: 330
     env:
       PLATFORM: linux/${{ github.event.inputs.arch || 'x86-64' }}
@@ -99,8 +99,8 @@ jobs:
       - name: point at the pull-through cache if it answers
         run: |
           echo "ZPKG_DIST=oci://ghcr.io/go-zpkg/packages" >> "$GITHUB_ENV"
-          if curl -fsS -m 3 http://10.46.81.1:5111/v2/ >/dev/null 2>&1; then
-            echo "ZPKG_CACHE=oci://http://10.46.81.1:5111/go-zpkg/packages" >> "$GITHUB_ENV"
+          if curl -fsS -m 3 http://157.136.251.172:5111/v2/ >/dev/null 2>&1; then
+            echo "ZPKG_CACHE=oci://http://157.136.251.172:5111/go-zpkg/packages" >> "$GITHUB_ENV"
           fi
 
       - name: stage the sovereign rootfs
