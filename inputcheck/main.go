@@ -169,7 +169,7 @@ func Validate(in Inputs) (Result, error) {
 			return r, badChars(f.name, f.v, "made of A-Za-z0-9./:_@-")
 		}
 		if !hasRepositoryPath(f.v) {
-			return r, fmt.Errorf("'%s' names a registry host and no repository (%s); spell it oci://host/repo, for example oci://http://10.46.81.1:5111/<org>/packages", f.v, f.name)
+			return r, fmt.Errorf("'%s' names a registry host and no repository (%s); spell it oci://host/repo, for example oci://http://157.136.251.172:5111/<org>/packages", f.v, f.name)
 		}
 	}
 	// go-pkgx is closed in both directions: nothing is published there, and no
@@ -459,7 +459,7 @@ func checkSeedPass(in Inputs, effective string) error {
 // hasRepositoryPath reports whether `oci://[http(s)://]host[:port]/repo` names
 // a repository after the host. zpkb publish-stage refuses a destination that
 // does not ("oci ref ... has no repository path"), and it does so per artifact
-// after the whole build: a LAN dispatch with oci_to=oci://http://10.46.81.1:5111
+// after the whole build: a LAN dispatch with oci_to=oci://http://157.136.251.172:5111
 // compiled for an hour and published 0 of 15 (go-zpkg/packages run
 // 45415651745). The refusal belongs at the dispatch.
 func hasRepositoryPath(dest string) bool {
@@ -471,7 +471,7 @@ func hasRepositoryPath(dest string) bool {
 
 // lanRegistry is the private smoke registry on the pool's own network. A
 // GitHub-hosted runner cannot reach it, and it asks for no credentials.
-const lanRegistry = "oci://http://10.46.81.1:5111"
+const lanRegistry = "oci://http://157.136.251.172:5111"
 
 // PublishLane says which job pushes what a build staged:
 //

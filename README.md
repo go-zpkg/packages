@@ -205,8 +205,9 @@ run.
 ## How it runs
 
 `.github/workflows/build.yml` runs a `linux/x86-64` + `linux/aarch64` matrix on our
-own GARM/Incus pool (32 cores, an ephemeral container per job, tagged
-`[self-hosted, incus, amd64]`; the `runner: github` dispatch input falls back to
+own GARM pools (amd64 on OpenStack VMs, an ephemeral VM per job, tagged
+`[self-hosted, openstack, amd64]`; the emulated arm64 pool stays on Incus,
+`[self-hosted, incus, arm64]`; the `runner: github` dispatch input falls back to
 `ubuntu-latest` when the pool is down, and otherwise jobs simply queue), and
 `.github/workflows/darwin.yml` a `darwin/aarch64` + `darwin/x86-64` matrix on
 GitHub's native macOS runners — `macos-14` for aarch64 and `macos-15-intel` for

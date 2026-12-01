@@ -59,14 +59,14 @@ func TestABlankDestinationIsRefusedUnlessTestOnly(t *testing.T) {
 	}
 }
 
-// zpkb publish-stage refuses `oci://http://10.46.81.1:5111` ("has no repository
+// zpkb publish-stage refuses `oci://http://157.136.251.172:5111` ("has no repository
 // path") once per artifact, after the build: run 45415651745 compiled for an
 // hour and published 0 of 15. The dispatch refuses it before anything starts.
 func TestARegistryWithoutARepositoryIsRefused(t *testing.T) {
 	const want = "names a registry host and no repository"
 	for _, dest := range []string{
-		"oci://http://10.46.81.1:5111",
-		"oci://http://10.46.81.1:5111/",
+		"oci://http://157.136.251.172:5111",
+		"oci://http://157.136.251.172:5111/",
 		"oci://127.0.0.1:5000",
 		"oci://ghcr.io",
 	} {
@@ -79,7 +79,7 @@ func TestARegistryWithoutARepositoryIsRefused(t *testing.T) {
 		refused(t, "dist_from "+dest, in, want)
 	}
 	for _, dest := range []string{
-		"oci://http://10.46.81.1:5111/s6clevis-lan/packages",
+		"oci://http://157.136.251.172:5111/s6clevis-lan/packages",
 		"oci://127.0.0.1:5000/seed",
 	} {
 		if _, err := Validate(okTo(dest)); err != nil {
@@ -115,7 +115,7 @@ func TestGoPkgxIsRefusedAsADestination(t *testing.T) {
 }
 
 func TestDependenciesAreReadFromTheStagingRegistryThenGoZpkg(t *testing.T) {
-	const stage = "oci://http://10.46.81.1:5111/s6clevis-lan/packages"
+	const stage = "oci://http://157.136.251.172:5111/s6clevis-lan/packages"
 	const zpkg = "oci://ghcr.io/go-zpkg/packages"
 	if defaultDist != zpkg {
 		t.Fatalf("defaultDist = %q", defaultDist)
@@ -839,19 +839,19 @@ func mustValidate(t *testing.T, in Inputs) Result {
 // else is pushed by a fresh GitHub-hosted job that holds the credentials.
 func TestPublishLane(t *testing.T) {
 	for dest, want := range map[string]string{
-		"":                                "none",
-		"oci://127.0.0.1:5000/seed":       "lan",
-		"oci://localhost:5000/seed":       "lan",
-		"oci://[::1]:5000/seed":           "lan",
-		"oci://http://10.46.81.1:5111":    "lan",
-		"oci://http://10.46.81.1:5111/a":  "lan",
-		"oci://ghcr.io/go-zpkg/packages":  "hosted",
-		"oci://ghcr.io/someone/else":      "hosted",
-		"oci://127.evil.example/seed":     "hosted",
-		"oci://http://10.46.81.1:5112/a":  "hosted",
-		"oci://http://10.46.81.10:5111/a": "hosted",
-		"oci://http://10.46.81.1:51111/a": "hosted",
-		"oci://http://10.46.81.1:5111@h":  "hosted",
+		"":                                     "none",
+		"oci://127.0.0.1:5000/seed":            "lan",
+		"oci://localhost:5000/seed":            "lan",
+		"oci://[::1]:5000/seed":                "lan",
+		"oci://http://157.136.251.172:5111":    "lan",
+		"oci://http://157.136.251.172:5111/a":  "lan",
+		"oci://ghcr.io/go-zpkg/packages":       "hosted",
+		"oci://ghcr.io/someone/else":           "hosted",
+		"oci://127.evil.example/seed":          "hosted",
+		"oci://http://157.136.251.172:5112/a":  "hosted",
+		"oci://http://157.136.251.173:5111/a":  "hosted",
+		"oci://http://157.136.251.172:51111/a": "hosted",
+		"oci://http://157.136.251.172:5111@h":  "hosted",
 	} {
 		if got := PublishLane(dest); got != want {
 			t.Errorf("PublishLane(%q) = %q, want %q", dest, got, want)

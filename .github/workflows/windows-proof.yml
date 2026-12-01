@@ -24,11 +24,11 @@ env:
 jobs:
   build:
     # Our own GARM/Incus pool: 32 cores, ephemeral container per job, tagged
-    # [self-hosted, incus, amd64]. A nine-job fan-out once filled the VM's 20 GB
+    # [self-hosted, openstack, amd64]. A nine-job fan-out once filled the VM's 20 GB
     # root with ENOSPC; runners now get their disks from a 1 TB volume, so the
     # fan-out fits. If the pool is down, jobs queue — swap this line back to
     # `ubuntu-latest` to get moving again.
-    runs-on: [self-hosted, incus, amd64]
+    runs-on: [self-hosted, openstack, amd64]
     steps:
       - name: Fetch the llvm-mingw toolchain (== pantry's llvm.org/mingw-w64)
         run: |

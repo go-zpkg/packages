@@ -41,7 +41,7 @@ jobs:
     # Our own GARM/Incus pool: linux/x86-64, so the amd64 closures install and
     # run natively (no qemu). Artifacts are pulled anonymously from the public
     # ghcr.io/go-pkgx/packages registry by pkgm, from inside the chroot.
-    runs-on: [self-hosted, incus, amd64]
+    runs-on: [self-hosted, openstack, amd64]
     steps:
       # The pool's runner image is a plain debian cloud image: no git, and a
       # DIRECT fetch shells out to it ("unable to resolve git version: exec:

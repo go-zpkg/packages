@@ -10,4 +10,6 @@
 self-hosted-runner:
   labels:
     - incus
+    - openstack
+    - linux
     - amd64

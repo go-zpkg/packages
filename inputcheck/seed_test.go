@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-const lanDest = "oci://http://10.46.81.1:5111/seed/pass1"
+const lanDest = "oci://http://157.136.251.172:5111/seed/pass1"
 
 func seedIn() Inputs {
 	in := okTo(lanDest)
@@ -219,11 +219,11 @@ func TestAnExtraKeyMustNameTheEarlierRunThatMintedIt(t *testing.T) {
 		}
 		return "missing"
 	}
-	if r, _ := Validate(in); netAllow(r) != "10.46.81.1:5111" {
+	if r, _ := Validate(in); netAllow(r) != "157.136.251.172:5111" {
 		t.Errorf("NET_ALLOW = %q, want the pass-1 registry and nothing else", netAllow(r))
 	}
 	in.OCITo = "oci://127.0.0.1:5000/stage"
-	if r, _ := Validate(in); netAllow(r) != "127.0.0.1:5000,10.46.81.1:5111" {
+	if r, _ := Validate(in); netAllow(r) != "127.0.0.1:5000,157.136.251.172:5111" {
 		t.Errorf("NET_ALLOW = %q, want the staging registry then pass-1's", netAllow(r))
 	}
 	in.OCITo = lanDest
@@ -246,8 +246,8 @@ func TestAnExtraKeyMustNameTheEarlierRunThatMintedIt(t *testing.T) {
 	refused(t, "localhost", local, "LAN or loopback registry")
 	// A registry named twice is one endpoint.
 	twice := in
-	twice.OCITo = "oci://http://10.46.81.1:5111/stage"
-	if r, err := Validate(twice); err != nil || netAllow(r) != "10.46.81.1:5111" {
+	twice.OCITo = "oci://http://157.136.251.172:5111/stage"
+	if r, err := Validate(twice); err != nil || netAllow(r) != "157.136.251.172:5111" {
 		t.Errorf("one registry twice: NET_ALLOW = %q, err = %v, want it once", netAllow(r), err)
 	}
 	// A public IPv4 literal is well-formed and still not a LAN registry.

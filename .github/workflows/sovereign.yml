@@ -73,7 +73,7 @@ env:
 
 jobs:
   sovereign:
-    runs-on: ${{ github.event.inputs.arch == 'aarch64' && fromJSON('["self-hosted","incus","arm64"]') || fromJSON('["self-hosted","incus","amd64"]') }}
+    runs-on: ${{ github.event.inputs.arch == 'aarch64' && fromJSON('["self-hosted","incus","arm64"]') || fromJSON('["self-hosted","openstack","amd64"]') }}
     timeout-minutes: 330
     # ⛔ NO SECRET IN THIS JOB, at any level: it runs recipe code on a pool whose
     # runners keep their home directory between jobs. It stages, uploads the
@@ -258,11 +258,12 @@ jobs:
       # A directory, not an image: builder/README.md's primitive. --container
       # writes /etc/ld.so.conf listing every staged library directory, without
       # which /bin/sh inside the tree cannot find libc.
-      # A zot pull-through cache runs on the pool host, bound to the Incus
-      # bridge. Staging the toolchain pulls ~2 GiB (llvm.org alone is ~1.7), and
-      # every job on this machine would otherwise pull it from ghcr again.
+      # A zot pull-through cache runs on the garm-ci host (157.136.251.172),
+      # reachable only from the runners' subnet and security group. Staging the
+      # toolchain pulls ~2 GiB (llvm.org alone is ~1.7), and every job on the
+      # pool would otherwise pull it from ghcr again.
       # Detected rather than configured: a GitHub-hosted runner cannot reach
-      # 10.46.81.1 and simply keeps ghcr. Signature verification is unaffected —
+      # 157.136.251.172:5111 and simply keeps ghcr. Signature verification is unaffected —
       # zot proxies the cosign referrer along with the artifact.
       - name: point at the pull-through cache if it answers
         run: |
@@ -274,9 +275,9 @@ jobs:
           #   install gnu.org/bash 5.3.0: …/gnu.org/bash:5.3.0: not found
           # Listing stays on ghcr; ZPKG_CACHE is consulted for the artifact itself.
           echo "ZPKG_DIST=$DIST_FROM" >> "$GITHUB_ENV"
-          if curl -fsS -m 3 http://10.46.81.1:5111/v2/ >/dev/null 2>&1; then
+          if curl -fsS -m 3 http://157.136.251.172:5111/v2/ >/dev/null 2>&1; then
             echo "pull-through cache answers — artifacts will be pulled through it"
-            echo "ZPKG_CACHE=oci://http://10.46.81.1:5111/go-zpkg/packages" >> "$GITHUB_ENV"
+            echo "ZPKG_CACHE=oci://http://157.136.251.172:5111/go-zpkg/packages" >> "$GITHUB_ENV"
           else
             echo "no cache on this runner — artifacts come straight from ghcr"
           fi
@@ -405,7 +406,7 @@ jobs:
           path: ${{ runner.temp }}/rootfs/dist
           if-no-files-found: warn
 
-      # The smoke registry (oci://http://10.46.81.1:5111) is not reachable from a
+      # The smoke registry (oci://http://157.136.251.172:5111) is not reachable from a
       # GitHub-hosted runner, so it keeps a path that needs no secret: this job
       # pushes UNAUTHENTICATED and UNSIGNED. Nothing signed is produced there.
       - name: publish to the LAN registry, unsigned and unauthenticated
