@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -263,24 +264,84 @@ func TestTheSovereignValidateStepRefusesALookalikeDestination(t *testing.T) {
 
 // Both workflows run with the signing and registry secrets, so the tools they
 // install are tags: a moving branch is whatever it points at when the job starts.
+//
+// Since wfaudit --fix a tool is installed with `go -C tools/<name> install`, and
+// its version is the require line of that side module (toolrefs_test.go): the
+// gate refuses a step that installs or runs a tool any other way (a raw
+// `go install pkg@main` included), and a side module that requires a
+// pseudo-version, which is what "@main frozen at fix time" looks like.
 func TestSecretHoldingLanesInstallTaggedTools(t *testing.T) {
-	tag := regexp.MustCompile(`go install github\.com/go-zpkg/(zpkb/cmd/zpkb|zpkx|zpkm)@v[0-9]+\.[0-9]+\.[0-9]+\b`)
 	for _, f := range workflowFiles {
 		n := 0
 		for _, s := range loadWorkflow(t, f).steps() {
-			for _, line := range strings.Split(s.Run, "\n") {
-				if !strings.Contains(line, "go install") || strings.HasPrefix(strings.TrimSpace(line), "#") {
-					continue
-				}
-				if !tag.MatchString(line) {
-					t.Errorf("%s: step %q installs a tool that is not pinned to a tag: %s", f, s.Name, strings.TrimSpace(line))
-					continue
-				}
-				n++
+			c, problems := secretLaneToolProblems(".", f, s.Name, s.Run)
+			n += c
+			for _, p := range problems {
+				t.Error(p)
 			}
 		}
 		if n != 4 {
 			t.Errorf("%s: %d pinned installs, expected zpkb, zpkx, zpkm and the publish job's zpkb", f, n)
+		}
+	}
+}
+
+var goRunVersionedRE = regexp.MustCompile(`go run [^\s]+@[^\s]+`)
+
+// secretLaneToolProblems judges the run: block of one step of a secret-holding
+// lane: it returns how many tagged tool installs it holds and what is wrong.
+func secretLaneToolProblems(root, file, step, run string) (int, []string) {
+	var problems []string
+	n := 0
+	for _, line := range strings.Split(run, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "#") {
+			continue
+		}
+		// `go run ./inputcheck` is this repository's own code; a `go run` of
+		// pkg@version, any `go install` and any `go tool` outside -C tools/ is not.
+		raw := strings.Contains(line, "go install") || strings.Contains(line, "go tool ") || goRunVersionedRE.MatchString(line)
+		refs := refsInRun(line)
+		if raw && len(refs) == 0 {
+			problems = append(problems, fmt.Sprintf("%s: step %q installs or runs a tool outside a tools/ side module: %s", file, step, strings.TrimSpace(line)))
+			continue
+		}
+		for _, ref := range refs {
+			ref.file, ref.step = file, step
+			r, err := resolveTool(root, ref)
+			if err != nil {
+				problems = append(problems, err.Error())
+				continue
+			}
+			if !r.tagged() {
+				problems = append(problems, fmt.Sprintf("%s: step %q installs %s from tools/%s, which requires %s at %s — not a tag", file, step, ref.pkg, ref.dir, r.module, r.version))
+				continue
+			}
+			n++
+		}
+	}
+	return n, problems
+}
+
+// Mutation proof: the old violations, written in the new shape, are refused.
+func TestSecretLaneToolGateRefusesUntaggedAndRawInstalls(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "tools", "tagged", "go.mod"),
+		"module x/tagged\n\ngo 1.27\n\ntool example.com/m/cmd/t\n\nrequire example.com/m v1.2.3 // indirect\n")
+	writeFile(t, filepath.Join(root, "tools", "main", "go.mod"),
+		"module x/main\n\ngo 1.27\n\ntool example.com/m/cmd/t\n\nrequire example.com/m v1.2.4-0.20261130203115-29b715e3939b // indirect\n")
+	const good = `go -C "${{ github.workspace }}/tools/tagged" install example.com/m/cmd/t`
+	if n, p := secretLaneToolProblems(root, "w.yml", "s", good); n != 1 || len(p) != 0 {
+		t.Fatalf("tagged install: %d, %v", n, p)
+	}
+	for name, run := range map[string]string{
+		"pseudo-version (@main frozen)": `go -C "${{ github.workspace }}/tools/main" install example.com/m/cmd/t`,
+		"raw @main":                     `go install example.com/m/cmd/t@main`,
+		"raw @tag":                      `go install example.com/m/cmd/t@v1.2.3`,
+		"raw go run":                    `go run example.com/m/cmd/t@v1.2.3 x`,
+		"missing side module":           `go -C "${{ github.workspace }}/tools/absent" install example.com/m/cmd/t`,
+	} {
+		if n, p := secretLaneToolProblems(root, "w.yml", "s", run); n != 0 || len(p) == 0 {
+			t.Errorf("%s: accepted (%d, %v)", name, n, p)
 		}
 	}
 }
