@@ -818,9 +818,61 @@ jobs:
             exit 1
           fi
           cm="$i18n/charmaps/UTF-8"
-          [ -f "$r$cm" ] || cm="$cm.gz"
-          $SUDO chroot "$r" "$ld" --no-archive --no-hard-links -i "$i18n/locales/C" -f "$cm" C.UTF-8
-          $SUDO chroot "$r" "$lc" -a > "$RUNNER_TEMP/seed-locales.txt"
+          if [ ! -f "$r$cm" ]; then
+            # localedef reads a plain charmap only (measured: it parsed the
+            # gzip bytes of UTF-8.gz as charmap text), so expand it first.
+            $SUDO mkdir -p "$r/tmp"
+            gzip -dc "$r$cm.gz" | $SUDO tee "$r/tmp/seed-UTF-8.charmap" > /dev/null
+            cm="/tmp/seed-UTF-8.charmap"
+          fi
+          # Run both programs THROUGH the seed glibc's own loader. A seed ELF
+          # names PT_INTERP=/lib64/ld-linux-*, and execve(2) ERRORS lists
+          # ENOENT for "The ELF interpreter was not found": chroot reported
+          # "No such file or directory" for a localedef that exists. ld.so(8)
+          # says the dynamic linker can be run directly
+          # (`ld.so [options] program [args]`), which needs no /lib64 entry,
+          # so nothing is posed in the rootfs that would hide the same defect
+          # from other binaries. The loader is found as zpkb finds it
+          # (artifact.FindLoaderFor): <glibc>/lib/glibc-*/<loader name>.
+          lo=""
+          for f in "$r$g"/lib/glibc-*/ld-linux-*.so.* "$r$g"/lib/glibc-*/ld64.so.1; do
+            if [ -x "$f" ]; then lo="${f#"$r"}"; break; fi
+          done
+          echo "seed loader: ${lo:-none}"
+          for f in "$r$ld" "$r$lc"; do
+            echo "PT_INTERP of ${f#"$r"}:"
+            readelf -p .interp "$f" || true
+          done
+          if [ -z "$lo" ]; then
+            echo "::error::seed glibc $g has no loader under lib/glibc-*"
+            ls "$r$g/lib" || true
+            exit 1
+          fi
+          lp="$(dirname "$lo")"
+          # I18NPATH (localedef(1)) lets `copy "i18n_ctype"` inside locales/C
+          # resolve; LC_ALL=C silences the runner's unset-locale warnings.
+          #
+          # Where this glibc reads compiled locales: <prefix>/lib/locale, with
+          # the prefix compiled into it. The seed's PT_INTERP is
+          # <prefix>/lib/glibc-X/ld-linux-*, so the prefix is read from that
+          # string (measured: /opt/gnu.org/glibc/v2.44.0+brewing, a directory
+          # the rootfs does not have, hence "cannot write output files to
+          # C.UTF-8"). The directory is created and localedef is given the
+          # absolute output path (localedef(1): an outputpath with a slash is
+          # used as given); the `locale -a` gate below still proves the seed
+          # glibc finds the result.
+          #
+          # CORRECTION, measured by listing the locale strings of libc.so.6
+          # and of the locale program: the compiled-in directory is NOT
+          # <prefix>/lib/locale but <prefix>/lib/glibc-X/locale (next to the
+          # loader), with <that>/locale-archive. Writing to <prefix>/lib/locale
+          # left `locale -a` at "C POSIX".
+          ip="$(readelf -p .interp "$r$ld" | grep -o '/[^ ]*')"
+          cl="$(dirname "$ip")/locale"
+          echo "seed glibc compiled-locale directory: $cl"
+          $SUDO mkdir -p "$r$cl"
+          $SUDO env LC_ALL=C I18NPATH="$i18n/locales" chroot "$r" "$lo" --library-path "$lp" "$ld" --no-archive --no-hard-links -i "$i18n/locales/C" -f "$cm" "$cl/C.UTF-8"
+          $SUDO env LC_ALL=C chroot "$r" "$lo" --library-path "$lp" "$lc" -a > "$RUNNER_TEMP/seed-locales.txt"
           echo "locale -a in the seed rootfs:"
           cat "$RUNNER_TEMP/seed-locales.txt"
           if ! grep -qix 'C\.utf-\?8' "$RUNNER_TEMP/seed-locales.txt"; then
