@@ -849,7 +849,7 @@ func TestPublishLane(t *testing.T) {
 		"oci://ghcr.io/someone/else":           "hosted",
 		"oci://127.evil.example/seed":          "hosted",
 		"oci://http://157.136.251.172:5112/a":  "hosted",
-		"oci://http://157.136.251.173:5111/a":  "hosted",
+		"oci://http://157.136.251.1720:5111/a": "hosted",
 		"oci://http://157.136.251.172:51111/a": "hosted",
 		"oci://http://157.136.251.172:5111@h":  "hosted",
 	} {

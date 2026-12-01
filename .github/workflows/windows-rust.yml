@@ -67,7 +67,7 @@ jobs:
 
   setup:
     needs: preflight
-    # Our own GARM/Incus pool: 32 cores, ephemeral container per job, tagged
+    # Our own GARM garm-ci pool: ephemeral OpenStack VM per job, tagged
     # [self-hosted, openstack, amd64]. A nine-job fan-out once filled the VM's 20 GB
     # root with ENOSPC; runners now get their disks from a 1 TB volume, so the
     # fan-out fits. If the pool is down, jobs queue — swap this line back to
@@ -92,7 +92,7 @@ jobs:
 
   build:
     needs: [preflight, setup]
-    # Our own GARM/Incus pool: 32 cores, ephemeral container per job, tagged
+    # Our own GARM garm-ci pool: ephemeral OpenStack VM per job, tagged
     # [self-hosted, openstack, amd64]. A nine-job fan-out once filled the VM's 20 GB
     # root with ENOSPC; runners now get their disks from a 1 TB volume, so the
     # fan-out fits. If the pool is down, jobs queue — swap this line back to
