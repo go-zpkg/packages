@@ -239,12 +239,12 @@ jobs:
       # reported as successful.
       - name: install pkgx (zpkb sources its toolchain via `pkgx +deps`)
         run: |
-          go install github.com/go-zpkg/zpkx@v0.43.0
+          go -C "${{ github.workspace }}/tools/zpkx" install github.com/go-zpkg/zpkx
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       - name: install zpkb
         run: |
-          go install github.com/go-zpkg/zpkb/cmd/zpkb@main
+          go -C "${{ github.workspace }}/tools/zpkb" install github.com/go-zpkg/zpkb/cmd/zpkb
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       - name: clone pantry
@@ -586,7 +586,7 @@ jobs:
         if: always() && env.PUBLISH_TO != ''
         run: |
           # The version build.yml's publish job installs; a tag, never a moving branch.
-          CGO_ENABLED=0 go install github.com/go-zpkg/zpkb/cmd/zpkb@v0.119.0
+          CGO_ENABLED=0 go -C "${{ github.workspace }}/tools/zpkb-v0.119.0" install github.com/go-zpkg/zpkb/cmd/zpkb
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       # `--to` is spelled here and must equal the plan's: the plan is input from

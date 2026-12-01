@@ -92,7 +92,7 @@ jobs:
       # that code.
       - name: install zpkb
         run: |
-          go install github.com/go-zpkg/zpkb/cmd/zpkb@main
+          go -C "${{ github.workspace }}/tools/zpkb" install github.com/go-zpkg/zpkb/cmd/zpkb
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       - name: clone pantry and overlay

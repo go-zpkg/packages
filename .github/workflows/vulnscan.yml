@@ -76,8 +76,8 @@ jobs:
       # split forgot to sweep.
       - name: install zpkb and zpks
         run: |
-          go install github.com/go-zpkg/zpkb/cmd/zpkb@main
-          go install github.com/go-zpkg/zpkx/cmd/zpks@main
+          go -C "${{ github.workspace }}/tools/zpkb" install github.com/go-zpkg/zpkb/cmd/zpkb
+          go -C "${{ github.workspace }}/tools/zpkb" install github.com/go-zpkg/zpkx/cmd/zpks
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       - name: clone pantry

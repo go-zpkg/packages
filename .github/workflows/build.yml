@@ -479,14 +479,14 @@ jobs:
           # A TAG, not main: this job holds the signing and registry secrets,
           # and a moving branch would run whatever it points at when the job
           # starts. A newer tool is a deliberate bump of this line (go-zpkg/packages#440).
-          CGO_ENABLED=0 go install github.com/go-zpkg/zpkx@v0.46.2
+          CGO_ENABLED=0 go -C "${{ github.workspace }}/tools/zpkx-v0.46.2" install github.com/go-zpkg/zpkx
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       - name: install zpkb
         run: |
           # Static for the same reason as pkgx: zpkb is installed into the rootfs.
           # A tag, like zpkx above; the version go.mod links.
-          CGO_ENABLED=0 go install github.com/go-zpkg/zpkb/cmd/zpkb@v0.129.2
+          CGO_ENABLED=0 go -C "${{ github.workspace }}/tools/zpkb-v0.129.2" install github.com/go-zpkg/zpkb/cmd/zpkb
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       # The pantry is a recorded commit, never a moving branch: its recipe
@@ -703,7 +703,7 @@ jobs:
           ZPKG_TRUSTED_KEYS: ${{ env.EXTRA_KEYS }}
         run: |
           # A tag, not main (go-zpkg/packages#440).
-          CGO_ENABLED=0 go install github.com/go-zpkg/zpkm@v0.11.0
+          CGO_ENABLED=0 go -C "${{ github.workspace }}/tools/zpkm" install github.com/go-zpkg/zpkm
           # A SELF-HOSTED runner reuses $RUNNER_TEMP between jobs, and
           # artifact.InstallFor treats the mere EXISTENCE of <project>/v<ver> as
           # "already present":
@@ -1823,7 +1823,7 @@ jobs:
         if: env.DECLARED_DIGEST != 'none'
         run: |
           # The version the build job installs; a tag, never a moving branch.
-          CGO_ENABLED=0 go install github.com/go-zpkg/zpkb/cmd/zpkb@v0.129.2
+          CGO_ENABLED=0 go -C "${{ github.workspace }}/tools/zpkb-v0.129.2" install github.com/go-zpkg/zpkb/cmd/zpkb
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       # `--to` is spelled here and must equal the plan's: the plan is input from

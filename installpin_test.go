@@ -5,10 +5,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -40,17 +38,17 @@ import (
 // serves for a tag, which no file in this tree can answer. The test runs in
 // the CI test job (hosted runner, network) and is skipped only by -short.
 
-// installPinRE matches `go install <path>@vX.Y.Z`, the path possibly quoted.
-var installPinRE = regexp.MustCompile(`go install "?([A-Za-z0-9][A-Za-z0-9._/-]*)@(v[0-9]+\.[0-9]+\.[0-9]+[A-Za-z0-9.+-]*)`)
+// Since wfaudit --fix (go-fleettools/fleettools#514) the pin is the `require`
+// line of tools/<name>/go.mod, read through toolrefs_test.go, and the question
+// is asked of EVERY reference, `@main`-frozen pseudo-versions included: the
+// proxy serves a pseudo-version's go.mod like a tag's.
 
 // installPinsExpected is the denominator, asserted so a respelling of these
 // lines cannot turn the scan into one that reads nothing and passes.
-// 12: build.yml (zpkx, zpkb, zpkm, and zpkb again in its publish job),
-// sovereign.yml (zpkb, zpkx, zpkm, and zpkb again in its publish job),
-// wasip1-c.yml (zpkb), windows-c.yml (zpkb), ci.yml (vulngate, actionlint).
-// 13 → 17 with windows.yml and windows-rust.yml (zpkb in the build job's lan
-// lane and again in the hosted publish job, each).
-const installPinsExpected = 20
+// It counts every `go -C tools/<name> install|tool -n <pkg>` of every workflow:
+// build 4, catalogue 1, ci 7, darwin 3, fromscratch 1, reproduce 3, sonames 2,
+// sovereign 4, vulnscan 2, wasip1-c 3, windows-c 3, windows-rust 2, windows 2.
+const installPinsExpected = 37
 
 type installPin struct {
 	file    string
@@ -58,27 +56,18 @@ type installPin struct {
 	version string
 }
 
-// scanInstallPins reads every workflow under dir.
-func scanInstallPins(dir string) ([]installPin, error) {
-	entries, err := os.ReadDir(dir)
+// scanInstallPins resolves every workflow reference under root through the
+// tools/ side modules, returning the problems it could not resolve.
+func scanInstallPins(root string) ([]installPin, []string, error) {
+	all, problems, err := resolveAllRefs(root)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var pins []installPin
-	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".yml") {
-			continue
-		}
-		p := filepath.Join(dir, e.Name())
-		body, err := os.ReadFile(p)
-		if err != nil {
-			return nil, err
-		}
-		for _, m := range installPinRE.FindAllStringSubmatch(string(body), -1) {
-			pins = append(pins, installPin{file: p, pkg: m[1], version: m[2]})
-		}
+	for _, r := range all {
+		pins = append(pins, installPin{file: r.file, pkg: r.pkg, version: r.version})
 	}
-	return pins, nil
+	return pins, problems, nil
 }
 
 // modFetcher returns the go.mod of module@version, or ok=false when that
@@ -152,11 +141,14 @@ func TestEveryPinnedInstallDeclaresTheModulePathItIsInstalledFrom(t *testing.T) 
 	if testing.Short() {
 		t.Skip("reads the module proxy")
 	}
-	pins, err := scanInstallPins(filepath.Join(".github", "workflows"))
+	pins, problems, err := scanInstallPins(".")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(pins) != installPinsExpected {
+	for _, p := range problems {
+		t.Error(p)
+	}
+	if len(pins)+len(problems) != installPinsExpected {
 		t.Errorf("found %d pinned `go install` line(s), expected %d — if a lane was added, removed or respelt, "+
 			"move installPinsExpected deliberately", len(pins), installPinsExpected)
 	}
@@ -208,5 +200,40 @@ func TestInstallPinCheckAgainstAFakeProxy(t *testing.T) {
 		case c.wantErr != "" && (err == nil || !strings.Contains(err.Error(), c.wantErr)):
 			t.Errorf("%s@%s: error %v, want one containing %q", c.pkg, c.ver, err, c.wantErr)
 		}
+	}
+}
+
+// Mutation proof in the new shape: the violation of #487 (a pin whose go.mod at
+// that version declares another path), written as a side module's `require`,
+// is found from a workflow line through the whole chain.
+func TestInstallPinGateFindsTheOldViolationInTheNewShape(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "tools", "zpkx", "go.mod"),
+		"module x/zpkx\n\ngo 1.27\n\ntool github.com/go-zpkg/zpkx\n\nrequire github.com/go-zpkg/zpkx v0.39.0 // indirect\n")
+	writeFile(t, filepath.Join(root, ".github", "workflows", "w.yml"),
+		"on:\n  push: {}\njobs:\n  j:\n    steps:\n      - name: install\n        run: |\n          go -C \"${{ github.workspace }}/tools/zpkx\" install github.com/go-zpkg/zpkx\n")
+	pins, problems, err := scanInstallPins(root)
+	if err != nil || len(problems) != 0 || len(pins) != 1 {
+		t.Fatalf("scan: %v %v %v", pins, problems, err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/github.com/go-zpkg/zpkx/@v/v0.39.0.mod" {
+			fmt.Fprint(w, "module github.com/go-zpkg/zpkgx\n")
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+	err = checkInstallPin(proxyFetcher(srv.URL), pins[0])
+	if err == nil || !strings.Contains(err.Error(), "declares `module github.com/go-zpkg/zpkgx`") {
+		t.Errorf("the v0.39.0 violation went unnoticed: %v", err)
+	}
+	// And a workflow line naming a directory that does not exist is a problem,
+	// not a silently smaller denominator.
+	writeFile(t, filepath.Join(root, ".github", "workflows", "w2.yml"),
+		"on:\n  push: {}\njobs:\n  j:\n    steps:\n      - name: install\n        run: go -C \"${{ github.workspace }}/tools/absent\" install example.com/x\n")
+	_, problems, _ = scanInstallPins(root)
+	if len(problems) != 1 {
+		t.Errorf("a reference to a missing tools/ directory raised %d problems, want 1", len(problems))
 	}
 }

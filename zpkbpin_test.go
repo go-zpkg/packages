@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -71,10 +72,47 @@ const zpkbFloorReason = "from v0.66.0 the factory REFUSES to publish an artifact
 	"rename, so a lane below it looks for ZPKG_PANTRY_OVERLAY, finds the empty string, and builds " +
 	"with NO OVERLAY while exiting 0 (go-zpkg/zpkb#496)"
 
-// zpkbPinRE matches an install or run of our factory at an explicit version.
-// `@main` is deliberately NOT matched: this repository runs most lanes from
-// main on purpose, and main is by definition at or ahead of any tag.
-var zpkbPinRE = regexp.MustCompile(`github\.com/go-zpkg/zpkb/cmd/zpkb@(v[0-9][^\s"']*)`)
+// Since wfaudit --fix every install or run of our factory goes through a side
+// module (tools/zpkb*/go.mod, see toolrefs_test.go) and its version is that
+// go.mod's `require github.com/go-zpkg/zpkb`. The lanes that ran `@main` are
+// now frozen at a pseudo-version, which is judged against the floor too: it is
+// stricter than before, and a pseudo-version is by construction at or ahead of
+// the tag it descends from.
+const zpkbModule = "github.com/go-zpkg/zpkb"
+
+// zpkbPinVersions returns the version of zpkb every workflow reference under
+// root runs, one entry per reference ("file: tools/dir" → version).
+func zpkbPinVersions(root string) (map[string]string, []string, error) {
+	all, problems, err := resolveAllRefs(root)
+	if err != nil {
+		return nil, nil, err
+	}
+	out := map[string]string{}
+	n := 0
+	for _, r := range all {
+		if r.module != zpkbModule || !strings.HasPrefix(r.pkg, zpkbModule+"/cmd/zpkb") {
+			continue
+		}
+		n++
+		out[fmt.Sprintf("%03d %s (job %s, step %q, tools/%s)", n, r.file, r.job, r.step, r.dir)] = r.version
+	}
+	return out, problems, nil
+}
+
+// zpkbPinProblems judges versions against the floor.
+func zpkbPinProblems(pins map[string]string) []string {
+	var out []string
+	for where, got := range pins {
+		if !semver.IsValid(got) {
+			out = append(out, fmt.Sprintf("%s pins zpkb at %q, which is not a version", where, got))
+			continue
+		}
+		if semver.Compare(got, zpkbIdentityFloor) < 0 {
+			out = append(out, fmt.Sprintf("%s pins zpkb at %s, below %s — %s", where, got, zpkbIdentityFloor, zpkbFloorReason))
+		}
+	}
+	return out
+}
 
 // ⛔ THE DENOMINATOR IS ASSERTED. A regex that stops matching reports zero
 // pins and passes, which is how a scan that could not read reports a clean
@@ -99,42 +137,57 @@ var zpkbPinRE = regexp.MustCompile(`github\.com/go-zpkg/zpkb/cmd/zpkb@(v[0-9][^\
 //
 // 10 → 14 with windows.yml and windows-rust.yml: the build job's lan lane and
 // the hosted publish job each install zpkb at v0.105.0.
-const zpkbPinsExpected = 14
+//
+// 14 → 20 with wfaudit --fix: the invocations that ran `@main` (catalogue,
+// ci.yml's advisories and overrides, darwin, reproduce, sonames, vulnscan) are
+// pinned now and counted.
+const zpkbPinsExpected = 20
 
 func TestEveryPinnedFactoryCanRecordABuildIdentity(t *testing.T) {
-	dir := filepath.Join(".github", "workflows")
-	entries, err := os.ReadDir(dir)
+	pins, problems, err := zpkbPinVersions(".")
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	found := 0
-	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".yml") {
-			continue
-		}
-		path := filepath.Join(dir, e.Name())
-		body, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, m := range zpkbPinRE.FindAllStringSubmatch(string(body), -1) {
-			found++
-			got := m[1]
-			if !semver.IsValid(got) {
-				t.Errorf("%s pins zpkb at %q, which is not a version", path, got)
-				continue
-			}
-			if semver.Compare(got, zpkbIdentityFloor) < 0 {
-				t.Errorf("%s pins zpkb at %s, below %s — %s", path, got, zpkbIdentityFloor, zpkbFloorReason)
-			}
-		}
+	for _, p := range problems {
+		t.Error(p)
 	}
+	for _, p := range zpkbPinProblems(pins) {
+		t.Error(p)
+	}
+	found := len(pins)
 
 	if found != zpkbPinsExpected {
 		t.Errorf("found %d pinned zpkb invocation(s), expected %d — if a lane was added, removed or respelt, "+
 			"move zpkbPinsExpected deliberately; a count that drifts on its own is how this gate stops looking",
 			found, zpkbPinsExpected)
+	}
+}
+
+// Mutation proof in the new shape: a side module that requires a zpkb below the
+// floor, reached from a workflow line, is refused; one at the floor passes.
+func TestZpkbPinGateRefusesALaneBelowTheFloorInTheNewShape(t *testing.T) {
+	for _, c := range []struct {
+		version string
+		refused bool
+	}{
+		{"v0.82.0", true},
+		{"v0.59.0", true},
+		{zpkbIdentityFloor, false},
+		{"v0.129.3-0.20261130203115-29b715e3939b", false},
+	} {
+		root := t.TempDir()
+		writeFile(t, filepath.Join(root, "tools", "zpkb", "go.mod"),
+			"module x/zpkb\n\ngo 1.27\n\ntool github.com/go-zpkg/zpkb/cmd/zpkb\n\nrequire github.com/go-zpkg/zpkb "+c.version+" // indirect\n")
+		writeFile(t, filepath.Join(root, ".github", "workflows", "w.yml"),
+			"on:\n  push: {}\njobs:\n  j:\n    steps:\n      - name: install\n        run: |\n          go -C \"${{ github.workspace }}/tools/zpkb\" install github.com/go-zpkg/zpkb/cmd/zpkb\n")
+		pins, problems, err := zpkbPinVersions(root)
+		if err != nil || len(problems) != 0 || len(pins) != 1 {
+			t.Fatalf("%s: %v %v %v", c.version, pins, problems, err)
+		}
+		got := zpkbPinProblems(pins)
+		if c.refused != (len(got) > 0) {
+			t.Errorf("zpkb %s: refused=%v, want %v (%v)", c.version, len(got) > 0, c.refused, got)
+		}
 	}
 }
 

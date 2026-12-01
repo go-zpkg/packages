@@ -57,6 +57,9 @@ jobs:
             $SUDO apt-get install -y --no-install-recommends git jq ca-certificates
           }
 
+      # The pinned tools are side modules under tools/ (wfaudit
+      # go-install-version): `go -C tools/<name>` needs this repository on disk.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with: { go-version: '1.27.4' }
 
@@ -67,7 +70,7 @@ jobs:
       # proxy can serve a stale cached @main.
       - name: install pkgm (static)
         run: |
-          CGO_ENABLED=0 go install github.com/go-zpkg/zpkm@main
+          CGO_ENABLED=0 go -C "${{ github.workspace }}/tools/zpkb" install github.com/go-zpkg/zpkm
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       - name: FROM-scratch coverage panel
