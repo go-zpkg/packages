@@ -64,8 +64,8 @@ github.com/go-versions/semver v0.3.0 h1:pAMC8MYt3qGYZVkqUrC7ab3gWONUY3YCNB+KDbwF
 github.com/go-versions/semver v0.3.0/go.mod h1:DQNmFQUtUvQuALNKXYIlHQgYJQOzqeE5ncVdKTzBX8c=
 github.com/go-zpkg/artifact v0.103.0 h1:z7mN9jPqs1H+RZ2C58di7WViBe00HhxLPEd1OcnhYyU=
 github.com/go-zpkg/artifact v0.103.0/go.mod h1:MilO1Sb+8VuQXhDO93ptvi2pNPEUJTFLSYmbSiFJ9t4=
-github.com/go-zpkg/zpkb v0.129.3-0.20261130203115-29b715e3939b h1:4V19tcROZokvS1XN1ztIWG+VU8OnuKN+jUkKP8lZyw0=
-github.com/go-zpkg/zpkb v0.129.3-0.20261130203115-29b715e3939b/go.mod h1:XLFCCbSGZXzcfZflFGaNldh/I0TjGFSzLY/xzlDm2Wc=
+github.com/go-zpkg/zpkb v0.130.0 h1:O4jOP5jeFZrcz3/Q6H7Vy65oqdqHkyqBP5h7m/Jv0Wo=
+github.com/go-zpkg/zpkb v0.130.0/go.mod h1:XLFCCbSGZXzcfZflFGaNldh/I0TjGFSzLY/xzlDm2Wc=
 github.com/go-zpkg/zpkm v0.11.1-0.20261130201558-05fd629ff937 h1:ZkcfFtpFAGhvEY1Lz4ByhlGUvkXl9r0xVCTcZS6XhnQ=
 github.com/go-zpkg/zpkm v0.11.1-0.20261130201558-05fd629ff937/go.mod h1:vZcIGybbKjIJz9M6mWzm5FwPUTKr9h+yuyDpPj/EMMU=
 github.com/go-zpkg/zpkx v0.46.2 h1:BM6rAoH37+MVziWRuF8xk32Pa3T8hh5NpqiSR3xcqn0=
