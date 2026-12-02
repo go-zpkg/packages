@@ -213,7 +213,7 @@ jobs:
           # Tags, not main: this job holds the signing and registry secrets
           # (go-zpkg/packages#440), and each pin is a line a test can read, a
           # bump a deliberate edit.
-          CGO_ENABLED=0 go -C "${{ github.workspace }}/tools/zpkb-v0.130.0" install github.com/go-zpkg/zpkb/cmd/zpkb
+          CGO_ENABLED=0 go -C "${{ github.workspace }}/tools/zpkb-v0.130.1" install github.com/go-zpkg/zpkb/cmd/zpkb
           CGO_ENABLED=0 go -C "${{ github.workspace }}/tools/zpkx-v0.46.2" install github.com/go-zpkg/zpkx
           CGO_ENABLED=0 go -C "${{ github.workspace }}/tools/zpkm" install github.com/go-zpkg/zpkm
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
@@ -457,7 +457,7 @@ jobs:
 
       - name: build zpkb
         run: |
-          CGO_ENABLED=0 go -C "${{ github.workspace }}/tools/zpkb-v0.130.0" install github.com/go-zpkg/zpkb/cmd/zpkb
+          CGO_ENABLED=0 go -C "${{ github.workspace }}/tools/zpkb-v0.130.1" install github.com/go-zpkg/zpkb/cmd/zpkb
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       - name: sign and publish what the build staged
