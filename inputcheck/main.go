@@ -85,6 +85,21 @@ type Inputs struct {
 	// input; blank selects both pools. A set Platform wins over Matrix.
 	Matrix bool
 	Arch   string
+	// Runner is the `runner` input: "github" moves every leg to a GitHub-hosted
+	// runner, which reaches neither pool's LAN registry.
+	Runner string
+}
+
+// archs is what the `arch` input may be: blank (every platform of the matrix)
+// or exactly one architecture. The matrix generator matches the slug by suffix,
+// so anything else (`64`) would select platforms this check never judged.
+var archs = map[string]bool{"": true, "x86-64": true, "aarch64": true, "s390x": true}
+
+func checkArch(in Inputs) error {
+	if in.Matrix && !archs[in.Arch] {
+		return fmt.Errorf("arch '%s' is not blank, x86-64, aarch64 or s390x", in.Arch)
+	}
+	return nil
 }
 
 // platformsOf lists the platforms whose registries the destination, dist_from
@@ -558,6 +573,16 @@ func checkLANPlatform(platform, field, dest string) error {
 // pools, so a LAN registry (one pool's own) is refused here, up front, rather
 // than failing the other pool's leg an hour in (go-zpkg/packages#554).
 func checkLANPlatforms(in Inputs) error {
+	if err := checkArch(in); err != nil {
+		return err
+	}
+	if in.Runner == "github" {
+		for _, f := range []struct{ name, v string }{{"oci_to", in.OCITo}, {"dist_from", in.DistFrom}, {"seed_dist", in.SeedDist}} {
+			if isLANRegistry(f.v) {
+				return fmt.Errorf("%s '%s' is a LAN registry and runner=github puts every leg on a GitHub-hosted runner, which reaches neither pool's network", f.name, f.v)
+			}
+		}
+	}
 	for _, p := range platformsOf(in) {
 		for _, f := range []struct{ name, v string }{{"oci_to", in.OCITo}, {"dist_from", in.DistFrom}, {"seed_dist", in.SeedDist}} {
 			if err := checkLANPlatform(p, f.name, f.v); err != nil {
@@ -809,7 +834,7 @@ func fromEnv() Inputs {
 		Glibc: g("IN_GLIBC"), Versions: g("IN_VERSIONS"), ExtraKeys: extraKeys,
 		Pass1Ledger: pass1Ledger, SourceKeys: g("IN_SOURCE_KEYS"), RequireOrigin: g("IN_REQUIRE_ORIGIN"), Lock: g("IN_LOCK"), Recipes: g("IN_RECIPES"),
 		MaxVersions: g("IN_MAX_VERSIONS"), RunID: g("GITHUB_RUN_ID"), HaveZpkgKey: g("HAVE_ZPKG_KEY") == "true", Verify: g("ZPKG_VERIFY"),
-		Flags: map[string]string{},
+		Flags: map[string]string{}, Runner: g("IN_RUNNER"),
 	}
 	for _, n := range []string{"FORCE", "REBUILD", "NO_CLOSURE", "PIN_TO_DEPENDENTS", "CLEAN_BUILD_ROOT", "BOOTSTRAP", "TEST_ONLY", "SOVEREIGN"} {
 		in.Flags[strings.ToLower(n)] = g("IN_" + n)

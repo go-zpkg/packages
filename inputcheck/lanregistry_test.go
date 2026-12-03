@@ -239,3 +239,64 @@ func TestArchFlagReachesValidate(t *testing.T) {
 		t.Errorf("no --arch (not a matrix check): %v", err)
 	}
 }
+
+func TestArchIsBlankOrOneKnownArchitecture(t *testing.T) {
+	for arch, refused := range map[string]bool{
+		"": false, "x86-64": false, "aarch64": false, "s390x": false,
+		"64": true, "86-64": true, "x86": true, "aarch": true, "X86-64": true, "x86-64 ": true,
+	} {
+		in := okTo("oci://127.0.0.1:5000/x")
+		in.Matrix, in.Arch = true, arch
+		_, err := Validate(in)
+		if refused != (err != nil) {
+			t.Errorf("arch %q: err = %v, refused want %v", arch, err, refused)
+		}
+	}
+	// Not a matrix check: nothing judges the arch.
+	in := okTo("oci://127.0.0.1:5000/x")
+	in.Arch = "64"
+	if _, err := Validate(in); err != nil {
+		t.Errorf("arch without --arch: %v", err)
+	}
+}
+
+// runner=github puts every leg on a hosted runner: no LAN registry is reachable.
+func TestGithubRunnerRefusesEveryLANRegistry(t *testing.T) {
+	const amd, arm = "oci://http://157.136.251.172:5111/seed/p", "oci://http://10.46.81.1:5111/seed/p"
+	for _, c := range []struct {
+		runner, oci, from, seed string
+		field                   string
+	}{
+		{"github", amd, "", "", "oci_to"},
+		{"github", arm, "", "", "oci_to"},
+		{"github", "oci://127.0.0.1:5000/x", arm, "", "dist_from"},
+		{"github", "", "", amd, "seed_dist"},
+		{"github", "oci://ghcr.io/go-zpkg/smoke", defaultDist, "", ""},
+		{"github", "oci://127.0.0.1:5000/x", "", "", ""},
+		{"", amd, "", "", ""},
+		{"self", amd, "", "", ""},
+	} {
+		in := okTo(c.oci)
+		in.DistFrom, in.SeedDist, in.Runner = c.from, c.seed, c.runner
+		_, err := Validate(in)
+		switch {
+		case c.field == "" && err != nil:
+			t.Errorf("%+v: refused: %v", c, err)
+		case c.field != "" && (err == nil || !strings.Contains(err.Error(), c.field+" '") || !strings.Contains(err.Error(), "runner=github")):
+			t.Errorf("%+v: want a %s refusal, got %v", c, c.field, err)
+		}
+	}
+}
+
+func TestRunnerReachesValidateFromTheEnvironment(t *testing.T) {
+	t.Setenv("IN_OCI_TO", "oci://http://10.46.81.1:5111/seed/pass1")
+	t.Setenv("IN_DIST_FROM", defaultDist)
+	t.Setenv("IN_RUNNER", "github")
+	cmd := RootCmd()
+	cmd.SetOut(&bytes.Buffer{})
+	cmd.SetErr(&bytes.Buffer{})
+	cmd.SetArgs([]string{"--check-only", "--no-key-check"})
+	if err := cmd.Execute(); err == nil {
+		t.Error("runner=github with a LAN registry was accepted")
+	}
+}
