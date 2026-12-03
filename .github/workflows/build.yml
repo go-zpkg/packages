@@ -87,7 +87,7 @@ on:
         required: false
         default: ""
       overlay_ref:
-        description: "go-zpkg/recipes branch, tag or SHA the overlay is read from. Blank = main, a moving ref; pass a SHA to make a run reproducible."
+        description: "go-zpkg/recipes branch, tag or SHA the overlay is read from. Blank = main, a moving ref; pass a SHA to make a run reproducible. `preflight` refuses the dispatch, before any runner is taken, when a recipe of this overlay pins sha256 digests and the newest version the dispatch would build has none (not judged with lock, versions, mirror_from or test_only)."
         required: false
         default: "main"
       pantry_ref:
@@ -175,6 +175,57 @@ jobs:
           HAVE_ZPKG_KEY: ${{ secrets.ZPKG_SIGNING_KEY != '' }}
         # Not --check-only: it also exports PUBLISH_LANE, read just below.
         run: go run ./inputcheck
+      # ⛔ A version the overlay does not pin is refused HERE, not hours in.
+      # A recipe that pins `distributable.sha256` is fail-closed: when upstream
+      # publishes a newer version and the overlay has no pin for it, the builder
+      # refuses it at the moment it reaches that project. Seed pass 1w
+      # (run 47079747923) compiled for 4h30 and died on
+      #   curl.se/ca-certs 2026.12.03: sha256 is pinned for 2026.11.05 but not
+      #   for 2026.12.03
+      # and pass 1u on openssl.org 3.5.10: the answer was in the inputs.
+      # The judge is zpkb's (`lint --check-newest-pinned`); ./pinpreflight (Go,
+      # tested) only chooses which recipes it is asked about: the closure of
+      # what this dispatch builds, so unrelated drift refuses nobody. It stands
+      # down, saying so, for lock / versions / mirror_from / test_only, where the
+      # newest version is not what gets built (the clones below still happen:
+      # a seed is never one of those, and one conditional is one more place
+      # for the two to disagree). Pantry and overlay are cloned as `build`
+      # clones them: the same refs, validated the same way.
+      - name: clone pantry at the recorded commit
+        env:
+          PANTRY_REF: ${{ github.event.inputs.pantry_ref }}
+        run: |
+          set -eu
+          ref=${PANTRY_REF:?pantry_ref is empty}
+          case "$ref" in
+            -*|*..*|*[!A-Za-z0-9._/-]*) echo "::error::pantry_ref '$ref' is not a branch, tag or SHA"; exit 1 ;;
+          esac
+          git init -q pantry
+          git -C pantry fetch -q --depth 1 https://github.com/pkgxdev/pantry "$ref"
+          git -C pantry checkout -q FETCH_HEAD
+      - name: clone the pantry overlay
+        env:
+          IN_OVERLAY_REF: ${{ github.event.inputs.overlay_ref }}
+        run: |
+          ref="${IN_OVERLAY_REF:-main}"
+          case "$ref" in
+            -*|*..*|*[!A-Za-z0-9._/-]*) echo "refusing overlay_ref" >&2; exit 1 ;;
+          esac
+          git init -q overlay
+          git -C overlay fetch -q --depth 1 https://github.com/go-zpkg/recipes "$ref"
+          git -C overlay checkout -q FETCH_HEAD
+      - name: every version this dispatch builds is pinned in the overlay
+        env:
+          IN_RECIPES: ${{ github.event.inputs.recipes }}
+          IN_VERSIONS: ${{ github.event.inputs.versions }}
+          IN_LOCK: ${{ github.event.inputs.lock }}
+          IN_MIRROR_FROM: ${{ github.event.inputs.mirror_from }}
+          IN_TEST_ONLY: ${{ github.event.inputs.test_only }}
+          IN_NO_CLOSURE: ${{ github.event.inputs.no_closure }}
+        run: |
+          zpkb="$(go -C "$GITHUB_WORKSPACE/tools/zpkb" tool -n github.com/go-zpkg/zpkb/cmd/zpkb)"
+          go run ./pinpreflight --zpkb "$zpkb" --pantry pantry --overlay overlay \
+            --overrides overrides --work "$RUNNER_TEMP/pinpreflight"
       # Which lane the dispatch publishes through (none, lan or hosted): the
       # `publish` job is skipped unless it is `hosted`, so a smoke run against
       # the LAN registry does not start forty empty hosted legs.
