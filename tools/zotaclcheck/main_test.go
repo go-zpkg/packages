@@ -88,6 +88,11 @@ func hostOf(s *httptest.Server) string { return strings.TrimPrefix(s.URL, "http:
 
 func exec(t *testing.T, args ...string) (int, string) {
 	t.Helper()
+	defer func() {
+		if r := recover(); r != nil {
+			t.Fatalf("%v panicked: %v", args, r)
+		}
+	}()
 	var out, errOut bytes.Buffer
 	code := run(args, &out, &errOut)
 	return code, out.String() + errOut.String()
@@ -195,9 +200,54 @@ func TestVerify(t *testing.T) {
 			t.Errorf("%s: exit %d, want 1 and %q\n%s", name, code, c.want, out)
 		}
 	}
-	if code, _ := exec(t, "verify", host, filepath.Join(t.TempDir(), "absent")); code != 1 {
-		t.Errorf("an unreadable file: exit %d, want 1", code)
+	code, out = exec(t, "verify", host, filepath.Join(t.TempDir(), "absent"))
+	if code != 1 || !strings.Contains(out, "no such file") || strings.Contains(out, "verified") || strings.Contains(out, "BAD LINE") {
+		t.Errorf("an unreadable file: exit %d, want 1 naming the file error and checking nothing\n%s", code, out)
 	}
+}
+
+// A request that cannot be made or sent is status 0, never a panic: the checks
+// then fail by name instead of the whole run dying.
+func TestUnsendableRequestsAreStatusZero(t *testing.T) {
+	closed := httptest.NewServer(newFake())
+	closedURL := closed.URL
+	closed.Close()
+	f := newFake()
+	f.location = "%zz"
+	bad := httptest.NewServer(f)
+	defer bad.Close()
+	for name, call := range map[string]func(p *prober) (int, string){
+		"malformed URL": func(p *prober) (int, string) {
+			st, hd, _ := p.do("GET", "http://bad host/v2/", "", nil)
+			return st, headerNote(hd)
+		},
+		"connection refused": func(p *prober) (int, string) {
+			st, hd, _ := p.do("GET", closedURL+"/v2/", "", nil)
+			return st, headerNote(hd)
+		},
+		"unparsable upload location": func(p *prober) (int, string) {
+			st, dg := p.push(bad.URL, "seed-test-acl/x", "t1", "one")
+			return st, dg
+		},
+	} {
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					t.Errorf("%s: panicked: %v", name, r)
+				}
+			}()
+			if st, extra := call(newProber(&bytes.Buffer{})); st != 0 || extra != "" {
+				t.Errorf("%s: status %d, extra %q, want 0 and nothing", name, st, extra)
+			}
+		}()
+	}
+}
+
+func headerNote(h http.Header) string {
+	if h != nil {
+		return "headers"
+	}
+	return ""
 }
 
 // A redirect is an answer, not something to follow: following one could turn a
