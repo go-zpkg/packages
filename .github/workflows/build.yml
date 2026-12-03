@@ -172,9 +172,14 @@ jobs:
           IN_BOOTSTRAP: ${{ github.event.inputs.bootstrap }}
           IN_TEST_ONLY: ${{ github.event.inputs.test_only }}
           IN_SOVEREIGN: ${{ github.event.inputs.sovereign }}
+          IN_ARCH: ${{ github.event.inputs.arch }}
           HAVE_ZPKG_KEY: ${{ secrets.ZPKG_SIGNING_KEY != '' }}
         # Not --check-only: it also exports PUBLISH_LANE, read just below.
-        run: go run ./inputcheck
+        # --arch: with `arch` blank the matrix runs BOTH pools, and a LAN
+        # registry (oci_to, dist_from, seed_dist) is one pool's own, so the
+        # dispatch is refused here instead of one leg failing an hour in
+        # (go-zpkg/packages#554).
+        run: go run ./inputcheck --arch "$IN_ARCH"
       # ⛔ A version the overlay does not pin is refused HERE, not hours in.
       # A recipe that pins `distributable.sha256` is fail-closed: when upstream
       # publishes a newer version and the overlay has no pin for it, the builder
@@ -335,7 +340,8 @@ jobs:
           IN_BOOTSTRAP: ${{ github.event.inputs.bootstrap }}
           IN_TEST_ONLY: ${{ github.event.inputs.test_only }}
           IN_SOVEREIGN: ${{ github.event.inputs.sovereign }}
-        run: go run ./inputcheck --check-only --no-key-check
+          IN_ARCH: ${{ github.event.inputs.arch }}
+        run: go run ./inputcheck --check-only --no-key-check --arch "$IN_ARCH"
 
       - name: a bootstrap dispatch states its two companions
         env:

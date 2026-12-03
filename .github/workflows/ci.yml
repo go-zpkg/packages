@@ -66,6 +66,17 @@ jobs:
           "$BIN/govulncheck" -format json ./... > "$RUNNER_TEMP/vuln.json" || true
           test -s "$RUNNER_TEMP/vuln.json" || { echo "::error::govulncheck wrote nothing at all"; exit 1; }
           "$BIN/vulngate" -go "$(go env GOVERSION)" "$RUNNER_TEMP/vuln.json"
+      # tools/zotaclcheck is its own module (regclient is needed nowhere else),
+      # so `./...` above never reaches it: scanned apart, judged by the same
+      # vulngate. ./pinpreflight and ./inputcheck belong to the root module and
+      # are already in the first scan.
+      - name: govulncheck tools/zotaclcheck, judged by vulngate
+        run: |
+          set -eu
+          BIN="$(go env GOPATH)/bin"
+          (cd "${{ github.workspace }}/tools/zotaclcheck" && "$BIN/govulncheck" -format json ./... > "$RUNNER_TEMP/vuln-zotaclcheck.json") || true
+          test -s "$RUNNER_TEMP/vuln-zotaclcheck.json" || { echo "::error::govulncheck wrote nothing at all for tools/zotaclcheck"; exit 1; }
+          "$BIN/vulngate" -go "$(go env GOVERSION)" "$RUNNER_TEMP/vuln-zotaclcheck.json"
 
   # A workflow that triggers on `pull_request` must NOT run on a self-hosted
   # runner. For that event GitHub runs the workflow file from the PR's HEAD, so

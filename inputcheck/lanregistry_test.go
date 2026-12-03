@@ -124,3 +124,118 @@ func TestPlatformFlagReachesValidate(t *testing.T) {
 		t.Error("amd64 with the arm64 registry was accepted")
 	}
 }
+
+// Every input that names a registry is judged against the platform, not only
+// the destination: a DIST_FROM or SEED_DIST of the other pool is as unreachable
+// (go-zpkg/packages#554 follow-ups).
+func TestValidateJudgesDistFromAndSeedDistAgainstThePlatform(t *testing.T) {
+	const amd, arm = "oci://http://157.136.251.172:5111/seed/pass1", "oci://http://10.46.81.1:5111/seed/pass1"
+	for _, c := range []struct {
+		platform, distFrom, seedDist string
+		field                        string // the refusal's field, "" = accepted
+	}{
+		{"linux/x86-64", amd, "", ""},
+		{"linux/x86-64", arm, "", "dist_from"},
+		{"linux/aarch64", amd, "", "dist_from"},
+		{"linux/aarch64", arm, "", ""},
+		{"linux/aarch64", defaultDist, "", ""},
+		{"linux/x86-64", "", amd, ""},
+		{"linux/x86-64", "", arm, "seed_dist"},
+		{"linux/aarch64", "", amd, "seed_dist"},
+		{"", arm, "", ""},
+	} {
+		in := okTo("oci://127.0.0.1:5000/x")
+		in.DistFrom, in.SeedDist, in.Platform = c.distFrom, c.seedDist, c.platform
+		if c.seedDist != "" {
+			in.OCITo = ""
+		}
+		_, err := Validate(in)
+		switch {
+		case c.field == "" && err != nil:
+			t.Errorf("%+v: refused: %v", c, err)
+		case c.field != "" && (err == nil || !strings.Contains(err.Error(), c.field+" '") || !strings.Contains(err.Error(), "cannot reach")):
+			t.Errorf("%+v: want a %s refusal, got %v", c, c.field, err)
+		}
+	}
+}
+
+func TestPlatformsOf(t *testing.T) {
+	for _, c := range []struct {
+		in   Inputs
+		want string
+	}{
+		{Inputs{}, ""},
+		{Inputs{Arch: "aarch64"}, ""},
+		{Inputs{Platform: "linux/aarch64", Matrix: true}, "linux/aarch64"},
+		{Inputs{Matrix: true}, "linux/x86-64 linux/aarch64"},
+		{Inputs{Matrix: true, Arch: "aarch64"}, "linux/aarch64"},
+		{Inputs{Matrix: true, Arch: "s390x"}, "linux/s390x"},
+	} {
+		if got := strings.Join(platformsOf(c.in), " "); got != c.want {
+			t.Errorf("platformsOf(%+v) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+// With arch blank the matrix runs both pools, so a LAN registry (one pool's
+// own) is refused up front instead of failing one leg an hour in.
+func TestBlankArchRefusesAnyLANRegistryUpFront(t *testing.T) {
+	const amd, arm = "oci://http://157.136.251.172:5111/seed/pass1", "oci://http://10.46.81.1:5111/seed/pass1"
+	for _, c := range []struct {
+		arch, dest string
+		refused    bool
+	}{
+		{"", amd, true},
+		{"", arm, true},
+		{"x86-64", amd, false},
+		{"x86-64", arm, true},
+		{"aarch64", arm, false},
+		{"aarch64", amd, true},
+		{"s390x", arm, false},
+		{"", "oci://ghcr.io/go-zpkg/packages", false},
+		{"", "oci://127.0.0.1:5000/x", false},
+	} {
+		in := okTo(c.dest)
+		in.Matrix, in.Arch = true, c.arch
+		_, err := Validate(in)
+		if c.refused != (err != nil) {
+			t.Errorf("arch %q dest %q: err = %v, refused want %v", c.arch, c.dest, err, c.refused)
+		}
+		if c.refused && c.arch == "" && err != nil && !strings.Contains(err.Error(), "arch is blank") {
+			t.Errorf("arch %q dest %q: the refusal does not explain the blank arch: %v", c.arch, c.dest, err)
+		}
+		if c.refused && c.arch != "" && err != nil && strings.Contains(err.Error(), "arch is blank") {
+			t.Errorf("arch %q dest %q: blank-arch hint on a named arch: %v", c.arch, c.dest, err)
+		}
+	}
+	// A leg's own platform wins over the matrix, and gets no blank-arch hint.
+	in := okTo(arm)
+	in.Matrix, in.Platform = true, "linux/x86-64"
+	if _, err := Validate(in); err == nil || strings.Contains(err.Error(), "arch is blank") {
+		t.Errorf("leg refusal: %v", err)
+	}
+}
+
+func TestArchFlagReachesValidate(t *testing.T) {
+	t.Setenv("IN_OCI_TO", "oci://http://10.46.81.1:5111/seed/pass1")
+	t.Setenv("IN_DIST_FROM", defaultDist)
+	run := func(args ...string) error {
+		cmd := RootCmd()
+		cmd.SetOut(&bytes.Buffer{})
+		cmd.SetErr(&bytes.Buffer{})
+		cmd.SetArgs(append([]string{"--check-only", "--no-key-check"}, args...))
+		return cmd.Execute()
+	}
+	if err := run("--arch", "aarch64"); err != nil {
+		t.Errorf("arm64 matrix with the arm64 registry: %v", err)
+	}
+	if err := run("--arch", ""); err == nil {
+		t.Error("blank arch with a LAN registry was accepted")
+	}
+	if err := run("--arch", "x86-64"); err == nil {
+		t.Error("amd64 matrix with the arm64 registry was accepted")
+	}
+	if err := run(); err != nil {
+		t.Errorf("no --arch (not a matrix check): %v", err)
+	}
+}

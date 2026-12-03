@@ -13,11 +13,12 @@ name: fromscratch
 # coverage gap (SKIP); a tool that installs but whose smoke run fails FAILS the
 # job.
 #
-# Why not docker: this runs on our own Incus pool, whose runner image carries
-# neither docker nor podman. A chroot needs neither, and proves the same thing
-# more directly — there is no image layer machinery between the artifacts and the
-# assertion. Measured 2026-08-27: lz4 installs itself from ghcr into an empty
-# directory and prints its version, inside an Incus container.
+# Why not docker: this runs on our own amd64 pool (garm-ci, OpenStack), whose
+# runner image carries neither docker nor podman. A chroot needs neither, and
+# proves the same thing more directly — there is no image layer machinery between
+# the artifacts and the assertion. Measured 2026-08-27 (then on the Incus pool,
+# which amd64 has since left): lz4 installs itself from ghcr into an empty
+# directory and prints its version.
 on:
   workflow_dispatch:
   # schedule:  # cron disabled 2026-08-12 (free runners for targeted jobs; workflow_dispatch kept)
@@ -38,7 +39,7 @@ env:
 
 jobs:
   scratch:
-    # Our own GARM/Incus pool: linux/x86-64, so the amd64 closures install and
+    # Our own garm-ci (OpenStack) pool: linux/x86-64, so the amd64 closures install and
     # run natively (no qemu). Artifacts are pulled anonymously from the public
     # ghcr.io/go-pkgx/packages registry by pkgm, from inside the chroot.
     runs-on: [self-hosted, openstack, amd64]
@@ -108,7 +109,7 @@ jobs:
           # container runtime would give; the network namespace is deliberately
           # shared, because the whole point is that pkgm fetches over HTTPS.
           #
-          # /dev is bind-mounted, not mknod'd: the Incus container is
+          # /dev is bind-mounted, not mknod'd: the runner's container is
           # unprivileged, so even root has no CAP_MKNOD and mknod answers
           # "Operation not permitted". A bind needs no capability, and the
           # nodes vanish with the mount namespace. Inside `env -i` there is no
