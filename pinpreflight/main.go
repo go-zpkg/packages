@@ -78,6 +78,8 @@ func main() { osExit(run(os.Args[1:], os.Getenv, os.Stdout, os.Stderr)) }
 // before it is joined to a directory.
 var projectName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]*(/[A-Za-z0-9][A-Za-z0-9._+-]*)*$`)
 
+func validProject(p string) bool { return projectName.MatchString(p) && !strings.Contains(p, "..") }
+
 func run(argv []string, getenv func(string) string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("pinpreflight", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -107,25 +109,61 @@ func run(argv []string, getenv func(string) string, stdout, stderr io.Writer) in
 		return 2
 	}
 	scope := names
+	held := map[string]bool{}
 	if getenv("IN_NO_CLOSURE") == "" {
-		out, errOut, code := runCmd(*zpkb, append([]string{"closure", "--build",
-			"--recipe-dir", *pantry, "--overlay", *overlay, "--overrides", *overrides,
-			"--platform", *platform}, names...)...)
+		// The RUNTIME closure, as the factory walks it (no --build: a build
+		// dependency the factory never builds must not refuse a dispatch).
+		base := []string{"closure", "--recipe-dir", *pantry, "--overlay", *overlay,
+			"--overrides", *overrides, "--platform", *platform}
+		out, errOut, code := runCmd(*zpkb, append(append([]string{}, base...), names...)...)
 		if code != 0 {
 			fmt.Fprintf(stderr, "pinpreflight: zpkb closure exited %d — the closure was not read, so no pin was judged:\n%s\n", code, errOut)
 			return 2
 		}
 		scope = strings.Fields(out)
+		// A project a dependent pins to a version line is built at the newest
+		// version satisfying it, not at the newest one, which is all lint asks
+		// about: it is not judged. A REQUESTED project is held to its dependents
+		// only under pin_to_dependents.
+		out, errOut, code = runCmd(*zpkb, append(append([]string{}, base[:1]...), append([]string{"--constraints=true"}, append(base[1:], names...)...)...)...)
+		if code != 0 {
+			fmt.Fprintf(stderr, "pinpreflight: zpkb closure --constraints exited %d — the constraints were not read, so no pin was judged:\n%s\n", code, errOut)
+			return 2
+		}
+		root := map[string]bool{}
+		for _, n := range names {
+			root[n] = true
+		}
+		for _, line := range strings.Split(out, "\n") {
+			if line == "" || line[0] == ' ' || line[0] == '\t' {
+				continue
+			}
+			p := strings.TrimSpace(line)
+			if !validProject(p) {
+				fmt.Fprintf(stderr, "pinpreflight: zpkb closure --constraints printed %q, which is not a project name\n", p)
+				return 2
+			}
+			if !root[p] || getenv("IN_PIN_TO_DEPENDENTS") != "" {
+				held[p] = true
+			}
+		}
 	}
-	var projects []string
+	var projects, skipped []string
 	for _, p := range scope {
-		if !projectName.MatchString(p) || strings.Contains(p, "..") {
+		if !validProject(p) {
 			fmt.Fprintf(stderr, "pinpreflight: zpkb closure printed %q, which is not a project name\n", p)
 			return 2
 		}
-		if !constrained[p] {
+		switch {
+		case constrained[p]:
+		case held[p]:
+			skipped = append(skipped, p)
+		default:
 			projects = append(projects, p)
 		}
+	}
+	if len(skipped) > 0 {
+		fmt.Fprintf(stdout, "pinpreflight: not judged, built at the version their dependents require rather than the newest: %s\n", strings.Join(skipped, " "))
 	}
 
 	staged, err := stage(*overlay, *work, projects)
@@ -138,7 +176,7 @@ func run(argv []string, getenv func(string) string, stdout, stderr io.Writer) in
 		return 0
 	}
 
-	out, errOut, code := runCmd(*zpkb, "lint", "--dir", *work, "--check-newest-pinned")
+	out, errOut, code := runCmd(*zpkb, "lint", "--dir", *work, "--check-newest-pinned", "--strict-resolve")
 	fmt.Fprint(stdout, out)
 	switch code {
 	case 0:
@@ -146,8 +184,8 @@ func run(argv []string, getenv func(string) string, stdout, stderr io.Writer) in
 		return 0
 	case 1:
 		fmt.Fprint(stderr, errOut)
-		fmt.Fprintf(stderr, "pinpreflight: REFUSED — this dispatch would build a version the overlay does not pin, and the builder refuses it hours in (seed pass 1w, 4h30). "+
-			"Pin it in go-zpkg/recipes and pass that SHA as overlay_ref, or narrow the dispatch with `versions` or `lock`.\n")
+		fmt.Fprintf(stderr, "pinpreflight: REFUSED — zpkb lint failed on the lines above. For a missing pin, the builder would refuse that version hours in (seed pass 1w, 4h30): "+
+			"pin it in go-zpkg/recipes and pass that SHA as overlay_ref, or narrow the dispatch with `versions` or `lock`.\n")
 		return 1
 	default:
 		fmt.Fprintf(stderr, "pinpreflight: zpkb lint exited %d — it did not judge:\n%s\n", code, errOut)

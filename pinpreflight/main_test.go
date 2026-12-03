@@ -19,6 +19,10 @@ type fake struct {
 	closureErr  string
 	closureCode int
 
+	constraintsOut  string
+	constraintsErr  string
+	constraintsCode int
+
 	lintOut  string
 	lintErr  string
 	lintCode int
@@ -30,6 +34,9 @@ func (f *fake) install(t *testing.T) {
 	t.Cleanup(func() { runCmd = old })
 	runCmd = func(name string, args ...string) (string, string, int) {
 		f.calls = append(f.calls, append([]string{name}, args...))
+		if args[0] == "closure" && args[1] == "--constraints=true" {
+			return f.constraintsOut, f.constraintsErr, f.constraintsCode
+		}
 		if args[0] == "closure" {
 			return f.closureOut, f.closureErr, f.closureCode
 		}
@@ -86,10 +93,13 @@ func TestRefusesAClosureDependencyWithoutAPin(t *testing.T) {
 	}
 	// the closure is walked in the pantry+overlay, and lint reads only the
 	// staged overlay recipes of the closure.
-	if got := strings.Join(f.calls[0], " "); !strings.Contains(got, "closure --build --recipe-dir pantry --overlay "+ov) || !strings.HasSuffix(got, "curl.se") {
+	if got := strings.Join(f.calls[0], " "); !strings.Contains(got, "closure --recipe-dir pantry --overlay "+ov) || !strings.HasSuffix(got, "curl.se") {
 		t.Fatalf("closure call: %s", got)
 	}
-	if got := strings.Join(f.calls[1], " "); got != "zpkb lint --dir "+work+" --check-newest-pinned" {
+	if strings.Contains(strings.Join(f.calls[0], " "), "--build") {
+		t.Fatal("the factory walks the runtime closure: no --build")
+	}
+	if got := strings.Join(f.calls[2], " "); got != "zpkb lint --dir "+work+" --check-newest-pinned --strict-resolve" {
 		t.Fatalf("lint call: %s", got)
 	}
 	for _, p := range []string{"curl.se/ca-certs", "curl.se"} {
@@ -116,7 +126,7 @@ func TestNothingPinsNothingToJudge(t *testing.T) {
 	f := &fake{closureOut: "zlib.net\n"}
 	f.install(t)
 	code, so, _ := do(t, args(overlayWith(t), filepath.Join(t.TempDir(), "w")), map[string]string{"IN_RECIPES": "zlib.net"})
-	if code != 0 || !strings.Contains(so, "nothing to judge") || len(f.calls) != 1 {
+	if code != 0 || !strings.Contains(so, "nothing to judge") || len(f.calls) != 2 {
 		t.Fatalf("code %d, calls %v\n%s", code, f.calls, so)
 	}
 }
@@ -198,6 +208,49 @@ func TestAnExplicitConstraintIsNotJudged(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(work, "projects", "zlib.net", "package.hcl")); err != nil {
 		t.Fatal("zlib.net is a dependency and must be judged")
+	}
+}
+
+func TestAProjectHeldByItsDependentsIsNotJudged(t *testing.T) {
+	// openssl.org ^3 is built at the newest 3.x, and the dependent-held root
+	// curl.se is judged unless pin_to_dependents holds it too.
+	cons := "openssl.org\n    ^3             asked by curl.se\ncurl.se\n    ^8  asked by x.org\n\t\n"
+	for _, pin := range []string{"", "1"} {
+		f := &fake{closureOut: "openssl.org\ncurl.se\nzlib.net\n", constraintsOut: cons, lintOut: "ok\n"}
+		f.install(t)
+		ov := overlayWith(t, "openssl.org", "curl.se", "zlib.net")
+		work := filepath.Join(t.TempDir(), "w")
+		code, so, se := do(t, args(ov, work), map[string]string{"IN_RECIPES": "curl.se", "IN_PIN_TO_DEPENDENTS": pin})
+		if code != 0 || !strings.Contains(so, "not judged, built at the version their dependents require") {
+			t.Fatalf("pin %q: code %d\n%s\n%s", pin, code, so, se)
+		}
+		_, errO := os.Stat(filepath.Join(work, "projects", "openssl.org"))
+		_, errC := os.Stat(filepath.Join(work, "projects", "curl.se"))
+		_, errZ := os.Stat(filepath.Join(work, "projects", "zlib.net"))
+		if errO == nil || errZ != nil || (errC == nil) != (pin == "") {
+			t.Fatalf("pin %q: staged openssl=%v curl=%v zlib=%v", pin, errO == nil, errC == nil, errZ == nil)
+		}
+		if got := strings.Join(f.calls[1], " "); !strings.HasPrefix(got, "zpkb closure --constraints=true --recipe-dir pantry") {
+			t.Fatalf("constraints call: %s", got)
+		}
+	}
+}
+
+func TestConstraintsThatFailedRefuse(t *testing.T) {
+	f := &fake{closureOut: "curl.se\n", constraintsCode: 1, constraintsErr: "boom"}
+	f.install(t)
+	code, _, se := do(t, args(overlayWith(t, "curl.se"), filepath.Join(t.TempDir(), "w")), map[string]string{"IN_RECIPES": "curl.se"})
+	if code != 2 || !strings.Contains(se, "constraints were not read") || !strings.Contains(se, "boom") {
+		t.Fatalf("code %d: %s", code, se)
+	}
+}
+
+func TestConstraintsOutputIsNotTrusted(t *testing.T) {
+	f := &fake{closureOut: "curl.se\n", constraintsOut: "../etc\n"}
+	f.install(t)
+	code, _, se := do(t, args(overlayWith(t), filepath.Join(t.TempDir(), "w")), map[string]string{"IN_RECIPES": "curl.se"})
+	if code != 2 || !strings.Contains(se, "--constraints printed") {
+		t.Fatalf("code %d: %s", code, se)
 	}
 }
 
