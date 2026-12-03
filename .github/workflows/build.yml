@@ -173,6 +173,7 @@ jobs:
           IN_TEST_ONLY: ${{ github.event.inputs.test_only }}
           IN_SOVEREIGN: ${{ github.event.inputs.sovereign }}
           IN_ARCH: ${{ github.event.inputs.arch }}
+          IN_RUNNER: ${{ github.event.inputs.runner }}
           HAVE_ZPKG_KEY: ${{ secrets.ZPKG_SIGNING_KEY != '' }}
         # Not --check-only: it also exports PUBLISH_LANE, read just below.
         # --arch: with `arch` blank the matrix runs BOTH pools, and a LAN
@@ -341,6 +342,7 @@ jobs:
           IN_TEST_ONLY: ${{ github.event.inputs.test_only }}
           IN_SOVEREIGN: ${{ github.event.inputs.sovereign }}
           IN_ARCH: ${{ github.event.inputs.arch }}
+          IN_RUNNER: ${{ github.event.inputs.runner }}
         run: go run ./inputcheck --check-only --no-key-check --arch "$IN_ARCH"
 
       - name: a bootstrap dispatch states its two companions
