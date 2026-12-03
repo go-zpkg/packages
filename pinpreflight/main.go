@@ -54,14 +54,14 @@ var runCmd = func(name string, args ...string) (stdout, stderr string, code int)
 	cmd := exec.Command(name, args...)
 	cmd.Stdout, cmd.Stderr = &so, &se
 	err := cmd.Run()
-	if err == nil {
-		return so.String(), se.String(), 0
-	}
 	var ee *exec.ExitError
-	if errors.As(err, &ee) {
+	switch {
+	case err == nil:
+		return so.String(), se.String(), 0
+	case errors.As(err, &ee):
 		return so.String(), se.String(), ee.ExitCode()
 	}
-	return so.String(), err.Error(), -1
+	return so.String(), fmt.Sprint(err), -1
 }
 
 // The filesystem seams exist so a test can ENTER the failure arms of stage:

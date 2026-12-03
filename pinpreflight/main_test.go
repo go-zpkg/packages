@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -217,8 +219,8 @@ func TestBlankRecipesReadsTheFile(t *testing.T) {
 
 func TestRequestedErrors(t *testing.T) {
 	dir := t.TempDir()
-	if _, _, err := requested("", filepath.Join(dir, "missing.txt")); err == nil {
-		t.Fatal("a missing list must be an error")
+	if _, _, err := requested("", filepath.Join(dir, "missing.txt")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a missing list must be reported as missing: %v", err)
 	}
 	empty := filepath.Join(dir, "empty.txt")
 	if err := os.WriteFile(empty, []byte("# nothing\n"), 0o644); err != nil {
@@ -231,14 +233,14 @@ func TestRequestedErrors(t *testing.T) {
 	if err := os.WriteFile(long, []byte(strings.Repeat("x", 1<<20)), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := requested("", long); err == nil {
-		t.Fatal("a line over the scanner's limit must be an error")
+	if _, _, err := requested("", long); !errors.Is(err, bufio.ErrTooLong) {
+		t.Fatalf("a line over the scanner's limit must say so: %v", err)
 	}
 	f := &fake{}
 	f.install(t)
-	code, _, se := do(t, args("o", "w", "--recipes-file", filepath.Join(dir, "missing.txt")), nil)
-	if code != 2 || !strings.Contains(se, "pinpreflight:") {
-		t.Fatalf("code %d: %s", code, se)
+	code, _, se := do(t, args("o", filepath.Join(t.TempDir(), "w"), "--recipes-file", filepath.Join(dir, "missing.txt")), nil)
+	if code != 2 || !strings.Contains(se, "no such file") || len(f.calls) != 0 {
+		t.Fatalf("code %d calls %v: %s", code, f.calls, se)
 	}
 }
 
@@ -261,13 +263,13 @@ func TestStageErrors(t *testing.T) {
 	t.Cleanup(func() { mkdirAll, writeFile = oldMk, oldWr })
 	ov = overlayWith(t, "x")
 	mkdirAll = func(string, os.FileMode) error { return os.ErrPermission }
-	if _, err := stage(ov, filepath.Join(t.TempDir(), "w"), []string{"x"}); err == nil {
-		t.Fatal("a failing MkdirAll must be an error")
+	if _, err := stage(ov, filepath.Join(t.TempDir(), "w"), []string{"x"}); !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("a failing MkdirAll must be the error returned: %v", err)
 	}
 	mkdirAll = oldMk
 	writeFile = func(string, []byte, os.FileMode) error { return os.ErrPermission }
-	if _, err := stage(ov, filepath.Join(t.TempDir(), "w"), []string{"x"}); err == nil {
-		t.Fatal("a failing WriteFile must be an error")
+	if _, err := stage(ov, filepath.Join(t.TempDir(), "w"), []string{"x"}); !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("a failing WriteFile must be the error returned: %v", err)
 	}
 }
 
@@ -281,10 +283,10 @@ func TestStageErrorIsReported(t *testing.T) {
 }
 
 func TestUsage(t *testing.T) {
-	if code, _, _ := do(t, []string{"--nope"}, nil); code != 2 {
-		t.Fatalf("a bad flag is a usage error, got %d", code)
+	if code, _, se := do(t, []string{"--nope"}, nil); code != 2 || strings.Contains(se, "are all required") {
+		t.Fatalf("a bad flag is a usage error of its own, got %d %q", code, se)
 	}
-	if code, _, se := do(t, []string{"--zpkb", "z"}, nil); code != 2 || !strings.Contains(se, "required") {
+	if code, _, se := do(t, []string{"--zpkb", "z"}, nil); code != 2 || !strings.Contains(se, "are all required") {
 		t.Fatalf("missing flags: %d %s", code, se)
 	}
 }
@@ -294,10 +296,10 @@ func TestRunCmd(t *testing.T) {
 	if out, _, code := runCmd("go", "version"); code != 0 || !strings.Contains(out, "go version") {
 		t.Fatalf("go version: %d %q", code, out)
 	}
-	if _, _, code := runCmd("go", "definitely-not-a-subcommand"); code <= 0 {
-		t.Fatalf("a failing command must report its exit code, got %d", code)
+	if _, se, code := runCmd("go", "definitely-not-a-subcommand"); code != 2 || !strings.Contains(se, "unknown command") {
+		t.Fatalf("a failing command must report its exit code and stderr, got %d %q", code, se)
 	}
-	if _, msg, code := runCmd("/nonexistent/binary"); code != -1 || msg == "" {
+	if _, msg, code := runCmd("/nonexistent/binary"); code != -1 || !strings.Contains(msg, "nonexistent") {
 		t.Fatalf("a command that never started is -1 with a reason, got %d %q", code, msg)
 	}
 }
