@@ -469,9 +469,41 @@ func hasRepositoryPath(dest string) bool {
 	return found && strings.Trim(repo, "/") != ""
 }
 
-// lanRegistry is the private smoke registry on the pool's own network. A
-// GitHub-hosted runner cannot reach it, and it asks for no credentials.
-const lanRegistry = "oci://http://157.136.251.172:5111"
+// lanRegistries is the ONE table of the private registries on a pool's own
+// network, by the architecture of the runners that reach it: amd64 runs on
+// garm-ci (OpenStack), arm64 on the Incus host, and neither network is opened
+// to the other (go-zpkg/packages#554). A GitHub-hosted runner cannot reach
+// either, and neither asks for credentials. The cache probe, the publish lane
+// and the second-pass endpoint list all read this table.
+var lanRegistries = []struct{ arch, hostPort string }{
+	{"x86-64", "157.136.251.172:5111"},
+	{"aarch64", "10.46.81.1:5111"},
+}
+
+// LANRegistry returns the host:port of the registry reachable from runners of
+// a platform ("linux/aarch64", or the bare architecture "aarch64").
+func LANRegistry(platform string) (string, bool) {
+	arch := platform[strings.LastIndexByte(platform, '/')+1:]
+	for _, r := range lanRegistries {
+		if r.arch == arch {
+			return r.hostPort, true
+		}
+	}
+	return "", false
+}
+
+// isLANRegistry reports whether dest is exactly one of the table's registries,
+// or a repository under it. Exact, never a prefix of the host: `…5111x` and
+// `…5111.evil` are other machines.
+func isLANRegistry(dest string) bool {
+	for _, r := range lanRegistries {
+		base := "oci://http://" + r.hostPort
+		if dest == base || strings.HasPrefix(dest, base+"/") {
+			return true
+		}
+	}
+	return false
+}
 
 // PublishLane says which job pushes what a build staged:
 //
@@ -488,7 +520,7 @@ func PublishLane(dest string) string {
 	switch {
 	case dest == "":
 		return "none"
-	case isLoopbackRegistry(dest), dest == lanRegistry, strings.HasPrefix(dest, lanRegistry+"/"):
+	case isLoopbackRegistry(dest), isLANRegistry(dest):
 		return "lan"
 	default:
 		return "hosted"
@@ -723,13 +755,21 @@ func fromEnv() Inputs {
 func RootCmd() *cobra.Command {
 	var envFile string
 	var checkOnly, noKeyCheck, publishEnv bool
-	var lane string
+	var lane, lanPlatform string
 	cmd := &cobra.Command{
-		Use:          "inputcheck [--check-only] [--no-key-check] [--github-env FILE] | --lane DEST",
+		Use:          "inputcheck [--check-only] [--no-key-check] [--github-env FILE] | --lane DEST | --lan-registry PLATFORM",
 		Short:        "validate the dispatch inputs read from IN_* and export them to $GITHUB_ENV",
 		SilenceUsage: true,
 		Args:         cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if cmd.Flags().Changed("lan-registry") {
+				hp, ok := LANRegistry(lanPlatform)
+				if !ok {
+					return fmt.Errorf("no LAN registry is reachable from platform %q", lanPlatform)
+				}
+				fmt.Fprintln(cmd.OutOrStdout(), hp)
+				return nil
+			}
 			if cmd.Flags().Changed("lane") {
 				if lane != "" && (!registryRe.MatchString(lane) || strings.ContainsAny(lane, "\n\r")) {
 					return badChars("lane destination", lane, "an oci:// registry made of A-Za-z0-9./:_@-")
@@ -762,6 +802,7 @@ func RootCmd() *cobra.Command {
 	cmd.Flags().StringVar(&envFile, "github-env", os.Getenv("GITHUB_ENV"), "file the validated variables are appended to")
 	cmd.Flags().BoolVar(&checkOnly, "check-only", false, "validate and write nothing")
 	cmd.Flags().BoolVar(&noKeyCheck, "no-key-check", false, "do not refuse a go-zpkg destination for want of HAVE_ZPKG_KEY (the self-hosted build job holds no secret; a hosted job checks it)")
+	cmd.Flags().StringVar(&lanPlatform, "lan-registry", "", "print the host:port of the LAN registry reachable from runners of a platform (linux/x86-64, linux/aarch64) and exit; fails for a platform with none")
 	cmd.Flags().StringVar(&lane, "lane", "", "print the publish lane (none, lan or hosted) of an oci:// destination and exit")
 	return cmd
 }
