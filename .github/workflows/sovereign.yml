@@ -203,6 +203,16 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with: { go-version: '1.27.4' }
 
+      # A LAN registry belongs to one pool, and this job runs on $PLATFORM's:
+      # an oci_to or dist_from of the other pool would build for an hour and
+      # publish nothing (go-zpkg/packages#554). Refused here by the same Go
+      # program, and the same table, build.yml uses.
+      - name: oci_to and dist_from are reachable from this platform
+        env:
+          IN_OCI_TO: ${{ github.event.inputs.oci_to }}
+          IN_DIST_FROM: ${{ github.event.inputs.dist_from }}
+        run: go run ./inputcheck --check-only --no-key-check --platform "$PLATFORM"
+
       - name: build zpkb, pkgx and pkgm (static)
         run: |
           # This used to assemble the module path from a loop variable, so the

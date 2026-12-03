@@ -31,7 +31,7 @@ jobs:
     runs-on: [self-hosted, openstack, amd64]
     environment: { name: github-pages, url: "${{ steps.dep.outputs.page_url }}" }
     steps:
-      # The Incus runner image is a plain Debian cloud image: no jq, no git, no
+      # The garm-ci runner image is a plain Debian cloud image: no jq, no git, no
       # go. setup-go brings its own, checkout falls back to the API tarball, and
       # jq is one apt line. A no-op wherever it is already there.
       - name: jq
@@ -65,8 +65,8 @@ jobs:
             echo '</tbody></table>'
           } > site/list.html
 
-      # Checked out rather than `git clone`d: this job runs on our GARM/Incus
-      # pool, whose image has no git. actions/checkout does not need one — it
+      # Checked out rather than `git clone`d: this job runs on our garm-ci
+      # (OpenStack) pool, whose image has no git. actions/checkout does not need one — it
       # falls back to the REST tarball — which is why the repository's own
       # checkout above kept working while the clone below stopped. The workflow
       # last succeeded 2026-08-11 and every dispatch since has died here with

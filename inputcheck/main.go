@@ -79,6 +79,26 @@ type Inputs struct {
 	// job that is not one leg of the build matrix. A LAN destination must be the
 	// registry of this platform's pool.
 	Platform string
+	// Matrix says the check runs where no single leg exists yet (the preflight
+	// and the matrix generator): the platforms the dispatch will run on are then
+	// the ones the `arch` input selects, every one of them judged. Arch is that
+	// input; blank selects both pools. A set Platform wins over Matrix.
+	Matrix bool
+	Arch   string
+}
+
+// platformsOf lists the platforms whose registries the destination, dist_from
+// and seed_dist must belong to: the one leg, or what the arch input selects.
+func platformsOf(in Inputs) []string {
+	switch {
+	case in.Platform != "":
+		return []string{in.Platform}
+	case !in.Matrix:
+		return nil
+	case in.Arch == "":
+		return []string{"linux/x86-64", "linux/aarch64"}
+	}
+	return []string{"linux/" + in.Arch}
 }
 
 const (
@@ -321,7 +341,7 @@ func Validate(in Inputs) (Result, error) {
 			return r, err
 		}
 	}
-	if err := checkLANPlatform(in.Platform, r.Effective); err != nil {
+	if err := checkLANPlatforms(in); err != nil {
 		return r, err
 	}
 	if prod {
@@ -518,7 +538,7 @@ func isLANRegistry(dest string) bool {
 // the reverse) would build for an hour and publish nothing. A blank platform
 // (a job that is not one leg of the matrix) and a platform with no registry of
 // its own are not judged; loopback and hosted destinations are not LAN.
-func checkLANPlatform(platform, dest string) error {
+func checkLANPlatform(platform, field, dest string) error {
 	if platform == "" || !isLANRegistry(dest) {
 		return nil
 	}
@@ -530,7 +550,25 @@ func checkLANPlatform(platform, dest string) error {
 	if dest == base || strings.HasPrefix(dest, base+"/") {
 		return nil
 	}
-	return fmt.Errorf("the destination '%s' is a LAN registry that a %s job cannot reach: its own is %s (amd64 and arm64 pools each reach only their own)", dest, platform, want)
+	return fmt.Errorf("%s '%s' is a LAN registry that a %s job cannot reach: its own is %s (amd64 and arm64 pools each reach only their own)", field, dest, platform, want)
+}
+
+// checkLANPlatforms judges oci_to, dist_from and seed_dist against every
+// platform the dispatch runs on. With the arch input blank the matrix runs both
+// pools, so a LAN registry (one pool's own) is refused here, up front, rather
+// than failing the other pool's leg an hour in (go-zpkg/packages#554).
+func checkLANPlatforms(in Inputs) error {
+	for _, p := range platformsOf(in) {
+		for _, f := range []struct{ name, v string }{{"oci_to", in.OCITo}, {"dist_from", in.DistFrom}, {"seed_dist", in.SeedDist}} {
+			if err := checkLANPlatform(p, f.name, f.v); err != nil {
+				if in.Matrix && in.Arch == "" && in.Platform == "" {
+					err = fmt.Errorf("%w; arch is blank, so the matrix runs every platform and one of them could never reach it: pass arch=<that platform's> or use a loopback or hosted registry", err)
+				}
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // PublishLane says which job pushes what a build staged:
@@ -783,7 +821,7 @@ func fromEnv() Inputs {
 func RootCmd() *cobra.Command {
 	var envFile string
 	var checkOnly, noKeyCheck, publishEnv bool
-	var lane, lanPlatform, platform string
+	var lane, lanPlatform, platform, arch string
 	cmd := &cobra.Command{
 		Use:          "inputcheck [--check-only] [--no-key-check] [--github-env FILE] | --lane DEST | --lan-registry PLATFORM",
 		Short:        "validate the dispatch inputs read from IN_* and export them to $GITHUB_ENV",
@@ -808,6 +846,7 @@ func RootCmd() *cobra.Command {
 			in := fromEnv()
 			in.NoKeyCheck = noKeyCheck
 			in.Platform = platform
+			in.Matrix, in.Arch = cmd.Flags().Changed("arch"), arch
 			res, err := Validate(in)
 			if err != nil {
 				fmt.Fprintf(cmd.ErrOrStderr(), "::error::%v\n", err)
@@ -833,6 +872,7 @@ func RootCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&noKeyCheck, "no-key-check", false, "do not refuse a go-zpkg destination for want of HAVE_ZPKG_KEY (the self-hosted build job holds no secret; a hosted job checks it)")
 	cmd.Flags().StringVar(&lanPlatform, "lan-registry", "", "print the host:port of the LAN registry reachable from runners of a platform (linux/x86-64, linux/aarch64) and exit; fails for a platform with none")
 	cmd.Flags().StringVar(&platform, "platform", "", "the job's platform (linux/x86-64, linux/aarch64): a LAN destination must be that platform's registry")
+	cmd.Flags().StringVar(&arch, "arch", "", "the dispatch's arch input (blank = every platform of the matrix): where no single platform exists yet, every platform it selects must reach the LAN registries named by oci_to, dist_from and seed_dist")
 	cmd.Flags().StringVar(&lane, "lane", "", "print the publish lane (none, lan or hosted) of an oci:// destination and exit")
 	return cmd
 }
