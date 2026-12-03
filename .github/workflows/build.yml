@@ -591,9 +591,10 @@ jobs:
           IN_BOOTSTRAP: ${{ github.event.inputs.bootstrap }}
           IN_TEST_ONLY: ${{ github.event.inputs.test_only }}
           IN_SOVEREIGN: ${{ github.event.inputs.sovereign }}
+          MATRIX_PLATFORM: ${{ matrix.platform }}
         # No HAVE_ZPKG_KEY, hence --no-key-check: the key's presence was read by
         # `preflight` and is read again by `publish`; this job reads no secret.
-        run: go run ./inputcheck --no-key-check
+        run: go run ./inputcheck --no-key-check --platform "$MATRIX_PLATFORM"
 
       # Decide ONCE whether this job is sovereign, in shell, and hand the answer
       # to every later step. Expressing one decision as two conditions is how

@@ -351,6 +351,14 @@ jobs:
           go test ./... -covermode=atomic -coverprofile=cov.out
           go run ./covgate -profile cov.out
 
+      # tools/zotaclcheck is its own module (regclient is needed nowhere else),
+      # so `go test ./...` above never enters it: same gate, run on its profile.
+      - name: zotaclcheck test + 100% coverage gate
+        run: |
+          go -C tools/zotaclcheck vet ./...
+          go -C tools/zotaclcheck test ./... -covermode=atomic -coverprofile="$RUNNER_TEMP/zotacl.out"
+          go run ./covgate -profile "$RUNNER_TEMP/zotacl.out"
+
   # Same reason as `test` above: this workflow triggers on pull_request, so a
   # fork's own copy of this file decides where its code runs. A cross-compile
   # matrix is cheap; the pool is not worth the exposure.

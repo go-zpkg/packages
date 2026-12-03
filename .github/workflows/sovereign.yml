@@ -275,9 +275,12 @@ jobs:
           #   install gnu.org/bash 5.3.0: …/gnu.org/bash:5.3.0: not found
           # Listing stays on ghcr; ZPKG_CACHE is consulted for the artifact itself.
           echo "ZPKG_DIST=$DIST_FROM" >> "$GITHUB_ENV"
-          if curl -fsS -m 3 http://157.136.251.172:5111/v2/ >/dev/null 2>&1; then
+          # The registry that belongs to this architecture is read from
+          # inputcheck's one table (--lan-registry): amd64 and arm64 each reach
+          # their own zot only.
+          if lan=$(go run ./inputcheck --lan-registry "$PLATFORM" 2>/dev/null) && curl -fsS -m 3 "http://$lan/v2/" >/dev/null 2>&1; then
             echo "pull-through cache answers — artifacts will be pulled through it"
-            echo "ZPKG_CACHE=oci://http://157.136.251.172:5111/go-zpkg/packages" >> "$GITHUB_ENV"
+            echo "ZPKG_CACHE=oci://http://$lan/go-zpkg/packages" >> "$GITHUB_ENV"
           else
             echo "no cache on this runner — artifacts come straight from ghcr"
           fi
