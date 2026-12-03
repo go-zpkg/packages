@@ -99,8 +99,10 @@ jobs:
       - name: point at the pull-through cache if it answers
         run: |
           echo "ZPKG_DIST=oci://ghcr.io/go-zpkg/packages" >> "$GITHUB_ENV"
-          if curl -fsS -m 3 http://157.136.251.172:5111/v2/ >/dev/null 2>&1; then
-            echo "ZPKG_CACHE=oci://http://157.136.251.172:5111/go-zpkg/packages" >> "$GITHUB_ENV"
+          # The registry that belongs to this architecture is read from
+          # inputcheck's one table: amd64 and arm64 each reach their own zot.
+          if lan=$(go run ./inputcheck --lan-registry "$PLATFORM" 2>/dev/null) && curl -fsS -m 3 "http://$lan/v2/" >/dev/null 2>&1; then
+            echo "ZPKG_CACHE=oci://http://$lan/go-zpkg/packages" >> "$GITHUB_ENV"
           fi
 
       - name: stage the sovereign rootfs

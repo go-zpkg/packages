@@ -77,3 +77,50 @@ func TestLANEndpointsAcceptBothRegistries(t *testing.T) {
 		t.Errorf("lanEndpoints = %q, %v", got, err)
 	}
 }
+
+// A LAN destination must be the registry of the job's own platform: the pools
+// are not routed to each other (go-zpkg/packages#554, #557 review).
+func TestValidateRefusesLANRegistryOfAnotherPlatform(t *testing.T) {
+	const amd, arm = "oci://http://157.136.251.172:5111/seed/pass1", "oci://http://10.46.81.1:5111/seed/pass1"
+	for _, c := range []struct {
+		platform, dest string
+		refused        bool
+	}{
+		{"linux/x86-64", amd, false},
+		{"linux/aarch64", arm, false},
+		{"linux/x86-64", arm, true},
+		{"linux/aarch64", amd, true},
+		{"", arm, false},
+		{"linux/s390x", arm, false},
+		{"linux/x86-64", "oci://ghcr.io/go-zpkg/packages", false},
+		{"linux/aarch64", "oci://127.0.0.1:5000/x", false},
+	} {
+		in := okTo(c.dest)
+		in.Platform = c.platform
+		_, err := Validate(in)
+		if c.refused != (err != nil) {
+			t.Errorf("platform %q dest %q: err = %v, refused want %v", c.platform, c.dest, err, c.refused)
+		}
+		if c.refused && err != nil && !strings.Contains(err.Error(), "cannot reach") {
+			t.Errorf("platform %q dest %q: unhelpful error %v", c.platform, c.dest, err)
+		}
+	}
+}
+
+func TestPlatformFlagReachesValidate(t *testing.T) {
+	t.Setenv("IN_OCI_TO", "oci://http://10.46.81.1:5111/seed/pass1")
+	t.Setenv("IN_DIST_FROM", defaultDist)
+	run := func(p string) error {
+		cmd := RootCmd()
+		cmd.SetOut(&bytes.Buffer{})
+		cmd.SetErr(&bytes.Buffer{})
+		cmd.SetArgs([]string{"--check-only", "--no-key-check", "--platform", p})
+		return cmd.Execute()
+	}
+	if err := run("linux/aarch64"); err != nil {
+		t.Errorf("arm64 with the arm64 registry: %v", err)
+	}
+	if err := run("linux/x86-64"); err == nil {
+		t.Error("amd64 with the arm64 registry was accepted")
+	}
+}

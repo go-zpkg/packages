@@ -75,6 +75,10 @@ type Inputs struct {
 	// RunID is this run's id ($GITHUB_RUN_ID). An extra key is minted by an
 	// EARLIER run, so its label must name a run that is not this one.
 	RunID string
+	// Platform is the job's platform (linux/x86-64, linux/aarch64), blank for a
+	// job that is not one leg of the build matrix. A LAN destination must be the
+	// registry of this platform's pool.
+	Platform string
 }
 
 const (
@@ -317,6 +321,9 @@ func Validate(in Inputs) (Result, error) {
 			return r, err
 		}
 	}
+	if err := checkLANPlatform(in.Platform, r.Effective); err != nil {
+		return r, err
+	}
 	if prod {
 		if !in.HaveZpkgKey && !in.NoKeyCheck {
 			return r, fmt.Errorf("publishing to %s needs secrets.ZPKG_SIGNING_KEY, which is empty. The old ARTIFACT_SIGNING_KEY never signs go-zpkg artifacts", r.Effective)
@@ -503,6 +510,27 @@ func isLANRegistry(dest string) bool {
 		}
 	}
 	return false
+}
+
+// checkLANPlatform refuses a LAN destination whose registry is not the one
+// reachable from the job's platform: neither pool's network is opened to the
+// other (go-zpkg/packages#554), so an amd64 job given the arm64 registry (or
+// the reverse) would build for an hour and publish nothing. A blank platform
+// (a job that is not one leg of the matrix) and a platform with no registry of
+// its own are not judged; loopback and hosted destinations are not LAN.
+func checkLANPlatform(platform, dest string) error {
+	if platform == "" || !isLANRegistry(dest) {
+		return nil
+	}
+	want, ok := LANRegistry(platform)
+	if !ok {
+		return nil
+	}
+	base := "oci://http://" + want
+	if dest == base || strings.HasPrefix(dest, base+"/") {
+		return nil
+	}
+	return fmt.Errorf("the destination '%s' is a LAN registry that a %s job cannot reach: its own is %s (amd64 and arm64 pools each reach only their own)", dest, platform, want)
 }
 
 // PublishLane says which job pushes what a build staged:
@@ -755,7 +783,7 @@ func fromEnv() Inputs {
 func RootCmd() *cobra.Command {
 	var envFile string
 	var checkOnly, noKeyCheck, publishEnv bool
-	var lane, lanPlatform string
+	var lane, lanPlatform, platform string
 	cmd := &cobra.Command{
 		Use:          "inputcheck [--check-only] [--no-key-check] [--github-env FILE] | --lane DEST | --lan-registry PLATFORM",
 		Short:        "validate the dispatch inputs read from IN_* and export them to $GITHUB_ENV",
@@ -779,6 +807,7 @@ func RootCmd() *cobra.Command {
 			}
 			in := fromEnv()
 			in.NoKeyCheck = noKeyCheck
+			in.Platform = platform
 			res, err := Validate(in)
 			if err != nil {
 				fmt.Fprintf(cmd.ErrOrStderr(), "::error::%v\n", err)
@@ -803,6 +832,7 @@ func RootCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&checkOnly, "check-only", false, "validate and write nothing")
 	cmd.Flags().BoolVar(&noKeyCheck, "no-key-check", false, "do not refuse a go-zpkg destination for want of HAVE_ZPKG_KEY (the self-hosted build job holds no secret; a hosted job checks it)")
 	cmd.Flags().StringVar(&lanPlatform, "lan-registry", "", "print the host:port of the LAN registry reachable from runners of a platform (linux/x86-64, linux/aarch64) and exit; fails for a platform with none")
+	cmd.Flags().StringVar(&platform, "platform", "", "the job's platform (linux/x86-64, linux/aarch64): a LAN destination must be that platform's registry")
 	cmd.Flags().StringVar(&lane, "lane", "", "print the publish lane (none, lan or hosted) of an oci:// destination and exit")
 	return cmd
 }
