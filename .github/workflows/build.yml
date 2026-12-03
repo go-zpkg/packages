@@ -548,8 +548,9 @@ jobs:
       # namespace, and nothing it links against reaches the build. See
       # builder/README.md, and .github/workflows/sovereign.yml for the job that
       # proves one recipe end to end.
-      # A zot pull-through cache runs on the garm-ci host (157.136.251.172),
-      # reachable only from the runners' subnet and security group. Staging the
+      # A zot registry runs on the garm-ci host (157.136.251.172, amd64 lanes)
+      # and one on the Incus host (10.46.81.1, arm64 lanes), each reachable only
+      # from its own runners' network. Staging the
       # toolchain pulls ~2 GiB (llvm.org alone is ~1.7), and every job on the
       # pool would otherwise pull it from ghcr again.
       # Detected rather than configured: a GitHub-hosted runner cannot reach
@@ -620,6 +621,8 @@ jobs:
       # SEED_DIST and DIST_FROM come from $GITHUB_ENV, written by `inputcheck`:
       # the validated spelling, never the raw input.
       - name: point at the pull-through cache if it answers
+        env:
+          MATRIX_PLATFORM: ${{ matrix.platform }}
         run: |
           # The cache accelerates BLOB pulls only. It must not become ZPKG_DIST:
           # zot cannot serve the tag listing of a repository it has not synced
@@ -697,9 +700,13 @@ jobs:
           # (oci_to) first, so dependents of an in-run artifact resolve it, then
           # the go-zpkg registry (dist_from). go-pkgx is refused there.
           echo "ZPKG_DIST=$DIST_LIST" >> "$GITHUB_ENV"
-          if curl -fsS -m 3 http://157.136.251.172:5111/v2/ >/dev/null 2>&1; then
+          # Which registry belongs to this architecture is decided in Go
+          # (`inputcheck --lan-registry`, the one table): amd64 jobs run on
+          # garm-ci, arm64 jobs on the Incus host, and each reaches its own
+          # zot only. An architecture with no entry has no cache.
+          if lan=$(go run ./inputcheck --lan-registry "$MATRIX_PLATFORM" 2>/dev/null) && curl -fsS -m 3 "http://$lan/v2/" >/dev/null 2>&1; then
             echo "pull-through cache answers — artifacts will be pulled through it"
-            echo "ZPKG_CACHE=oci://http://157.136.251.172:5111/go-zpkg/packages" >> "$GITHUB_ENV"
+            echo "ZPKG_CACHE=oci://http://$lan/go-zpkg/packages" >> "$GITHUB_ENV"
           else
             echo "no cache on this runner — artifacts come straight from ghcr"
           fi
@@ -1326,7 +1333,8 @@ jobs:
           path: ${{ env.STAGE_DIR }}
           if-no-files-found: error
 
-      # The smoke registry (oci://http://157.136.251.172:5111) and a loopback seed
+      # The smoke registries (oci://http://157.136.251.172:5111 for amd64,
+      # oci://http://10.46.81.1:5111 for arm64: inputcheck's one table) and a loopback seed
       # registry are not reachable from a GitHub-hosted runner, so those two keep
       # a path that needs no secret: this job pushes UNAUTHENTICATED. It used to
       # push UNSIGNED too, which left every artifact made here unreadable by a
