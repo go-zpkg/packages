@@ -79,7 +79,7 @@ jobs:
       # go. setup-go brings its own, checkout falls back to the API tarball, and
       # jq is one apt line. A no-op wherever it is already there.
       - name: jq
-        run: command -v jq >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends jq; }
+        run: command -v jq >/dev/null || { sudo apt-get -o DPkg::Lock::Timeout=900 update -qq && sudo apt-get -o DPkg::Lock::Timeout=900 install -y --no-install-recommends jq; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -111,7 +111,7 @@ jobs:
       # go. setup-go brings its own, checkout falls back to the API tarball, and
       # jq is one apt line. A no-op wherever it is already there.
       - name: jq
-        run: command -v jq >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends jq; }
+        run: command -v jq >/dev/null || { sudo apt-get -o DPkg::Lock::Timeout=900 update -qq && sudo apt-get -o DPkg::Lock::Timeout=900 install -y --no-install-recommends jq; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -137,7 +137,7 @@ jobs:
       - name: Toolchain (rust + mingw)
         run: |
           rustup target add "$TRIPLE"
-          sudo apt-get update -qq && sudo apt-get install -y -qq gcc-mingw-w64-x86-64
+          sudo apt-get -o DPkg::Lock::Timeout=900 update -qq && sudo apt-get -o DPkg::Lock::Timeout=900 install -y -qq gcc-mingw-w64-x86-64
           echo "CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc" >> "$GITHUB_ENV"
           # locate the mingw runtime DLLs to colocate for self-containment
           mgw=$(dirname "$(x86_64-w64-mingw32-gcc -print-libgcc-file-name)")

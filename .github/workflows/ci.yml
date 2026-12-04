@@ -478,8 +478,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: install socat and a static busybox
         run: |
-          sudo apt-get update
-          sudo apt-get install -y socat busybox-static
+          sudo apt-get -o DPkg::Lock::Timeout=900 update
+          sudo apt-get -o DPkg::Lock::Timeout=900 install -y socat busybox-static
       - name: builder/netns-test.sh
         run: |
           work="$(mktemp -d)"

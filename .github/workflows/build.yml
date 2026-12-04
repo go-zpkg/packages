@@ -293,7 +293,7 @@ jobs:
       # matrix generator is written in it. One apt line beats rewriting the
       # generator in shell.
       - name: jq
-        run: command -v jq >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends jq; }
+        run: command -v jq >/dev/null || { sudo apt-get -o DPkg::Lock::Timeout=900 update -qq && sudo apt-get -o DPkg::Lock::Timeout=900 install -y --no-install-recommends jq; }
       # Contradictory inputs, refused BEFORE a runner is taken. `bootstrap`
       # means "there is no base toolchain on this architecture yet, take the
       # tools from the host"; the sovereign rootfs is staged by RESOLVING that
@@ -540,8 +540,8 @@ jobs:
           # In a container the job is root; on the self-hosted runner it is
           # `runner`, which is in the sudo group. Same step, either way.
           SUDO=""; [ "$(id -u)" -eq 0 ] || SUDO="sudo"
-          $SUDO apt-get update -qq
-          $SUDO apt-get install -y --no-install-recommends \
+          $SUDO apt-get -o DPkg::Lock::Timeout=900 update -qq
+          $SUDO apt-get -o DPkg::Lock::Timeout=900 install -y --no-install-recommends \
             ca-certificates curl git xz-utils build-essential gettext jq python3
           # some recipes' configure looks for `python`
           command -v python >/dev/null || $SUDO ln -sf "$(command -v python3)" /usr/local/bin/python
