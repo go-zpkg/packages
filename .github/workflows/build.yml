@@ -240,6 +240,32 @@ jobs:
           zpkb="$(go -C "$GITHUB_WORKSPACE/tools/zpkb" tool -n github.com/go-zpkg/zpkb/cmd/zpkb)"
           go run ./pinpreflight --zpkb "$zpkb" --pantry pantry --overlay overlay \
             --overrides overrides --work "$RUNNER_TEMP/pinpreflight"
+      # ⛔ A seed's pass 1 may not build a version the base toolchain refuses.
+      # Pass 2 takes its WHOLE toolchain from what pass 1 published: seed pass
+      # 1x (run 47180376098) built kernel.org/linux-headers 7.3.7 for ~4h while
+      # go-zpkg/base-toolchain asks for "~7.2", and pass 2 died in its first
+      # minute on `no version of kernel.org/linux-headers satisfies "~7.2"`.
+      # ./toolchainpreflight (Go, tested) asks zpkb which version each project
+      # of the closure resolves to (`versions`, `closure --pins`, max_versions,
+      # pin_to_dependents) and refuses, naming project, version and constraint,
+      # when none satisfies what the set and its closure ask. Only bootstrap=seed
+      # is judged; the same clones and the same stand-downs as the step above.
+      - name: a seed builds only versions the base toolchain accepts
+        env:
+          IN_RECIPES: ${{ github.event.inputs.recipes }}
+          IN_VERSIONS: ${{ github.event.inputs.versions }}
+          IN_LOCK: ${{ github.event.inputs.lock }}
+          IN_MIRROR_FROM: ${{ github.event.inputs.mirror_from }}
+          IN_TEST_ONLY: ${{ github.event.inputs.test_only }}
+          IN_NO_CLOSURE: ${{ github.event.inputs.no_closure }}
+          IN_PIN_TO_DEPENDENTS: ${{ github.event.inputs.pin_to_dependents }}
+          IN_MAX_VERSIONS: ${{ github.event.inputs.max_versions }}
+          IN_BOOTSTRAP: ${{ github.event.inputs.bootstrap }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          zpkb="$(go -C "$GITHUB_WORKSPACE/tools/zpkb" tool -n github.com/go-zpkg/zpkb/cmd/zpkb)"
+          go run ./toolchainpreflight --zpkb "$zpkb" --pantry pantry --overlay overlay \
+            --overrides overrides
       # Which lane the dispatch publishes through (none, lan or hosted): the
       # `publish` job is skipped unless it is `hosted`, so a smoke run against
       # the LAN registry does not start forty empty hosted legs.
