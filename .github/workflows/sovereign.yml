@@ -92,7 +92,7 @@ jobs:
       - name: host tools
         run: |
           SUDO=""; [ "$(id -u)" -eq 0 ] || SUDO="sudo"
-          command -v git >/dev/null || { $SUDO apt-get update -qq; $SUDO apt-get install -y --no-install-recommends git ca-certificates; }
+          command -v git >/dev/null || { $SUDO apt-get -o DPkg::Lock::Timeout=900 update -qq; $SUDO apt-get -o DPkg::Lock::Timeout=900 install -y --no-install-recommends git ca-certificates; }
 
       # Inputs reach the shell as ENVIRONMENT, never interpolated into the
       # script: a value like `main; curl …` must stay a value. They are
