@@ -53,6 +53,22 @@ func TestTheSeedReachesTheBuildOnlyThroughInputcheck(t *testing.T) {
 	}
 }
 
+// A second pass's binaries carry the first pass's seed glibc as their loader, so
+// the staging of its build environment must also stage that glibc: the pass-1
+// ledger digest inputcheck validated is handed to the REAL `zpkb builder` call
+// (the census beside it only counts), and only when there is one.
+func TestTheSecondPassStagesTheSeedGlibcItsStubsNameInTheRealBuilderCall(t *testing.T) {
+	stage := stepOf(t, readText(t, ".github/workflows/build.yml"), "stage the sovereign rootfs")
+	const flag = `${PASS1_LEDGER_SHA256:+--pass1-ledger-sha256 "$PASS1_LEDGER_SHA256"}`
+	if n := strings.Count(stage, flag); n != 1 {
+		t.Fatalf("%d `zpkb builder` calls pass --pass1-ledger-sha256, want exactly the real one:\n%s", n, stage)
+	}
+	// The call that builds ends in --container; the flag is the line before it.
+	if !strings.Contains(stage, flag+" \\\n            --container") {
+		t.Error("the flag is not in the call that builds the rootfs (the one ending in --container)")
+	}
+}
+
 func TestTheRootfsIsStagedFromTheSeedWithALedgerAndNoDist(t *testing.T) {
 	wf := readText(t, ".github/workflows/build.yml")
 	stage := stepOf(t, wf, "stage the sovereign rootfs")

@@ -589,7 +589,7 @@ jobs:
         run: |
           # Static for the same reason as pkgx: zpkb is installed into the rootfs.
           # A tag, like zpkx above; the version go.mod links.
-          CGO_ENABLED=0 go -C "${{ github.workspace }}/tools/zpkb-v0.132.0" install github.com/go-zpkg/zpkb/cmd/zpkb
+          CGO_ENABLED=0 go -C "${{ github.workspace }}/tools/zpkb-v0.134.0" install github.com/go-zpkg/zpkb/cmd/zpkb
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       # The pantry is a recorded commit, never a moving branch: its recipe
@@ -870,6 +870,11 @@ jobs:
           # ⛔ ABOVE the command, never between its continued lines: a `#` line
           # there ends the continuation (actionlint SC2215, measured — see
           # sovereign.yml for the control).
+          #
+          # A SECOND PASS (PASS1_LEDGER_SHA256, set by inputcheck from the
+          # pass1-ledger entry) also stages the seed glibc the first pass's signed
+          # provenance names: the first pass's binaries carry its loader as
+          # PT_INTERP. Build environment only; zpkb refuses any output naming it.
           zpkb builder \
             --out "$RUNNER_TEMP/rootfs" \
             --platform "$MATRIX_PLATFORM" \
@@ -877,6 +882,7 @@ jobs:
             --zpkb "$(command -v zpkb)" \
             --zpkx "$(command -v zpkx)" \
             ${SEED_FROM:+--seed-from "$SEED_FROM" --seed-ledger "$RUNNER_TEMP/seed-ledger.json"} \
+            ${PASS1_LEDGER_SHA256:+--pass1-ledger-sha256 "$PASS1_LEDGER_SHA256"} \
             --container
 
       # A SEED PASS's glibc comes from go-pkgx, which ships no compiled locale:
@@ -1937,7 +1943,7 @@ jobs:
         if: env.DECLARED_DIGEST != 'none'
         run: |
           # The version the build job installs; a tag, never a moving branch.
-          CGO_ENABLED=0 go -C "${{ github.workspace }}/tools/zpkb-v0.132.0" install github.com/go-zpkg/zpkb/cmd/zpkb
+          CGO_ENABLED=0 go -C "${{ github.workspace }}/tools/zpkb-v0.134.0" install github.com/go-zpkg/zpkb/cmd/zpkb
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       # `--to` is spelled here and must equal the plan's: the plan is input from
