@@ -1,4 +1,4 @@
-module github.com/go-zpkg/packages/tools/zpkb-v0.130.1
+module github.com/go-zpkg/packages/tools/zpkb-v0.132.0
 
 go 1.27.4
 
@@ -23,8 +23,8 @@ require (
 	github.com/go-git/go-git/v5 v5.19.3 // indirect
 	github.com/go-regexp/engine v0.3.2 // indirect
 	github.com/go-versions/semver v0.3.0 // indirect
-	github.com/go-zpkg/artifact v0.103.0 // indirect
-	github.com/go-zpkg/zpkb v0.130.1 // indirect
+	github.com/go-zpkg/artifact v0.104.0 // indirect
+	github.com/go-zpkg/zpkb v0.132.0 // indirect
 	github.com/golang/groupcache v0.0.0-20241129210726-2c02b8208cf8 // indirect
 	github.com/hashicorp/hcl/v2 v2.25.0 // indirect
 	github.com/jbenet/go-context v0.0.0-20150711004518-d14ea06fba99 // indirect
