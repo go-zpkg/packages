@@ -234,6 +234,46 @@ func TestNoClosureJudgesTheNamedRootsOnly(t *testing.T) {
 	}
 }
 
+// zpkb reads these inputs with strconv.ParseBool semantics: "0" and "false"
+// are OFF. A `!= ""` test judged test_only=0 as "builds nothing".
+func TestZeroAndFalseAreOff(t *testing.T) {
+	for _, off := range []string{"0", "false"} {
+		_, ov := standard(t, "7.3.7\n")
+		code, so, _ := do(t, args(ov), withEnv(map[string]string{"IN_TEST_ONLY": off}))
+		if code != 1 || strings.Contains(so, "not judged") {
+			t.Errorf("test_only=%s: code %d, stdout %q (the factory builds, so 7.3.7 must be refused)", off, code, so)
+		}
+		f, ov := standard(t, "7.2.15\n")
+		f.pins = "zlib.net@>=1.2.11<2\nkernel.org/linux-headers@7.3\n"
+		if code, _, se := do(t, args(ov), withEnv(map[string]string{"IN_PIN_TO_DEPENDENTS": off})); code != 0 {
+			t.Errorf("pin_to_dependents=%s must not hold a requested project: code %d, %s", off, code, se)
+		}
+		f, ov = standard(t, "7.3.7\n")
+		if code, _, _ := do(t, args(ov), withEnv(map[string]string{"IN_NO_CLOSURE": off})); code != 1 {
+			t.Errorf("no_closure=%s: code %d", off, code)
+		}
+		for _, c := range f.calls {
+			if c[1] == "closure" && c[2] == "--pins=true" {
+				return
+			}
+		}
+		t.Errorf("no_closure=%s read no closure of the dispatch", off)
+	}
+	if !envBool("yes") || !envBool("1") || envBool("") {
+		t.Error("envBool: other text is on, blank is off")
+	}
+}
+
+func TestAnExplicitConstraintReplacesTheDependentsPin(t *testing.T) {
+	// The factory builds `project@c` at c alone; the pin 7.3 would leave nothing.
+	f, ov := standard(t, "7.3.7\n7.2.15\n")
+	f.pins = "zlib.net@>=1.2.11<2\nkernel.org/linux-headers@7.3\n"
+	e := withEnv(map[string]string{"IN_RECIPES": "kernel.org/linux-headers@~7.2 llvm.org"})
+	if code, _, se := do(t, args(ov), e); code != 0 {
+		t.Fatalf("code %d, stderr %s", code, se)
+	}
+}
+
 func TestNotJudged(t *testing.T) {
 	for name, e := range map[string]map[string]string{
 		"not a seed": {"IN_BOOTSTRAP": ""},
@@ -277,7 +317,7 @@ func TestInputsThatCannotBeJudged(t *testing.T) {
 		want  string
 	}{
 		{"max_versions text", nil, map[string]string{"IN_MAX_VERSIONS": "many"}, "max_versions"},
-		{"max_versions zero", nil, map[string]string{"IN_MAX_VERSIONS": "0"}, "max_versions"},
+		{"max_versions negative", nil, map[string]string{"IN_MAX_VERSIONS": "-1"}, "max_versions"},
 		{"bad project name", nil, map[string]string{"IN_RECIPES": "../etc"}, "not a project name"},
 		{"blank recipes, no file", []string{"--recipes-file", filepath.Join(t.TempDir(), "none")}, map[string]string{"IN_RECIPES": " "}, "no such file"},
 		{"bad set name", []string{"--toolchain", "../x"}, nil, "not a project name"},

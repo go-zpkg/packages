@@ -154,7 +154,7 @@ func run(argv []string, getenv func(string) string, stdout, stderr io.Writer) in
 	// What the dispatch builds.
 	scope := roots
 	pins := map[string]string{}
-	if getenv("IN_NO_CLOSURE") == "" {
+	if !envBool(getenv("IN_NO_CLOSURE")) {
 		out, ok := zpkbRun("closure", append(append([]string{"closure"}, base...), roots...)...)
 		if !ok {
 			return 2
@@ -188,10 +188,11 @@ func run(argv []string, getenv func(string) string, stdout, stderr io.Writer) in
 		// A requested project is held to its dependents only under
 		// pin_to_dependents; a closure-only one always is.
 		var filter []string
-		if c, has := pins[p]; has && (!isRoot[p] || getenv("IN_PIN_TO_DEPENDENTS") != "") {
-			filter = append(filter, c)
-		}
+		// A project requested with its own `@constraint` builds that, and only
+		// that: the factory does not add the dependents' pin to it.
 		if c := rootConstraint[p]; c != "" {
+			filter = append(filter, c)
+		} else if c, has := pins[p]; has && (!isRoot[p] || envBool(getenv("IN_PIN_TO_DEPENDENTS"))) {
 			filter = append(filter, c)
 		}
 		recipe, err := recipePath(*overlay, *pantry, p)
@@ -237,21 +238,35 @@ func standDown(getenv func(string) string) string {
 		return "versions narrows what is built"
 	case getenv("IN_MIRROR_FROM") != "":
 		return "mirror_from copies artifacts and builds nothing"
-	case getenv("IN_TEST_ONLY") != "":
+	case envBool(getenv("IN_TEST_ONLY")):
 		return "test_only builds nothing"
 	}
 	return ""
 }
 
-// maxVersions reads the input: blank is "all" (0 here), otherwise a positive
-// integer. Anything else would be guessed at, so it is refused.
+// envBool reads a boolean input as zpkb's own envBool does: blank and the
+// strconv false spellings ("0", "false") are off; any other text is on. A
+// `!= ""` test would judge test_only=0 as "builds nothing" while the factory
+// builds.
+func envBool(v string) bool {
+	if v == "" {
+		return false
+	}
+	if b, err := strconv.ParseBool(v); err == nil {
+		return b
+	}
+	return true
+}
+
+// maxVersions reads the input: blank or 0 is "all" (0 here), otherwise a
+// positive integer. Anything else would be guessed at, so it is refused.
 func maxVersions(s string) (int, error) {
 	if strings.TrimSpace(s) == "" {
 		return 0, nil
 	}
 	n, err := strconv.Atoi(strings.TrimSpace(s))
-	if err != nil || n < 1 {
-		return 0, fmt.Errorf("max_versions %q is neither blank nor a positive integer", s)
+	if err != nil || n < 0 {
+		return 0, fmt.Errorf("max_versions %q is neither blank nor a non-negative integer", s)
 	}
 	return n, nil
 }
