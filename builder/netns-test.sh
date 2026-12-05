@@ -87,12 +87,16 @@ run() { # <name> <expect> [env...]
     "$here/sovereign-build.sh" "$work/$name" "$work/pantry" "$work/overrides" "$expect"
 }
 
+# A pass 2 needs a lock pinning exactly what it builds (PASS2-UNPINNED, judged
+# before the namespace exists), so the pass-2 cases carry one.
+echo '"lz4.org" = { version = "1.10.0" }' > "$work/pass2.lock.hcl"
+
 # 1: pass 2, one allowed endpoint.
-run pass2 --expect=pass2 ZPKG_TRUSTED_KEYS=lan-1-1:RWx SOVEREIGN_NET_ALLOW=127.0.0.1:5111
+run pass2 --expect=pass2 ZPKG_TRUSTED_KEYS=lan-1-1:RWx SOVEREIGN_NET_ALLOW=127.0.0.1:5111 LOCK="$work/pass2.lock.hcl"
 grep -q 'NETNS-OK pass2=1' "$work/pass2.log"
 
 # 2: pass 2 with no allow-list is refused, and nothing ran.
-if run refused --expect=pass2 ZPKG_TRUSTED_KEYS=lan-1-1:RWx; then
+if run refused --expect=pass2 ZPKG_TRUSTED_KEYS=lan-1-1:RWx LOCK="$work/pass2.lock.hcl"; then
   echo "pass 2 without SOVEREIGN_NET_ALLOW was accepted"; exit 1
 fi
 if [ -e "$work/refused.log" ] && grep -q NETNS "$work/refused.log"; then
