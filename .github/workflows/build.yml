@@ -1199,8 +1199,13 @@ jobs:
           # constant in inputcheck), blank for every other run; and the ledger
           # of what it installed from there, which the factory carries into
           # every artifact's provenance.
+          # ⛔ BOTH OR NEITHER: sovereign-build.sh refuses a ledger with no seed.
+          # The ledger was set unconditionally, so every run that is not a seed
+          # pass — the second pass first of all (go-zpkg/packages run
+          # 47498016477) — stopped on "SOVEREIGN_SEED_LEDGER is set and no seed
+          # is" before building anything.
           SOVEREIGN_SEED_FROM: ${{ env.SEED_FROM }}
-          SOVEREIGN_SEED_LEDGER: ${{ runner.temp }}/seed-ledger.json
+          SOVEREIGN_SEED_LEDGER: ${{ env.SEED_FROM != '' && format('{0}/seed-ledger.json', runner.temp) || '' }}
           # A VARIABLE zpkb reads through envBool, never
           # ${TEST_ONLY:+--test-only} on the command line below: `:+` tests
           # for non-empty and "0" is not empty, so that form turns the flag
