@@ -355,6 +355,9 @@ func Validate(in Inputs) (Result, error) {
 		if err := checkSeedPass(in, r.Effective); err != nil {
 			return r, err
 		}
+		if err := checkSeedRecipes(in.Recipes, ref); err != nil {
+			return r, err
+		}
 	}
 	if err := checkLANPlatforms(in); err != nil {
 		return r, err

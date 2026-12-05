@@ -1,0 +1,234 @@
+package main
+
+import (
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"regexp"
+	"sort"
+	"strings"
+	"testing"
+)
+
+// pass1g is the recipes input of seed pass 1g (run 47535973252): the 25 members
+// of go-zpkg/base-toolchain, libcxx.llvm.org and go.dev.
+const pass1g = "curl.se freedesktop.org/pkg-config gnu.org/autoconf gnu.org/automake gnu.org/bash gnu.org/binutils gnu.org/bison gnu.org/coreutils gnu.org/diffutils gnu.org/findutils gnu.org/gawk gnu.org/gcc/libstdcxx gnu.org/glibc gnu.org/grep gnu.org/gzip gnu.org/help2man gnu.org/libtool gnu.org/m4 gnu.org/make gnu.org/patch gnu.org/sed gnu.org/tar gnu.org/texinfo kernel.org/linux-headers llvm.org libcxx.llvm.org go.dev"
+
+// withSet replaces the network read of the set with the committed fixture, and
+// records the ref it was asked for.
+func withSet(t *testing.T, fn func(ref string) ([]byte, error)) {
+	t.Helper()
+	old := readToolchainSet
+	readToolchainSet = fn
+	t.Cleanup(func() { readToolchainSet = old })
+}
+
+func fixtureSet(t *testing.T) func(string) ([]byte, error) {
+	t.Helper()
+	src, err := os.ReadFile("../seedlist/testdata/base-toolchain.hcl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return func(string) ([]byte, error) { return src, nil }
+}
+
+func codeOf(err error) string {
+	var r refusal
+	if errors.As(err, &r) {
+		return r.code
+	}
+	return ""
+}
+
+func TestSeedPass1gRecipesPass(t *testing.T) {
+	withSet(t, fixtureSet(t))
+	in := seedIn()
+	in.Recipes = pass1g
+	in.OverlayRef = "ff7a8b2966e980894993dcefb54572ad77da2946"
+	if _, err := Validate(in); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSeedPass1zWithoutLibcxxIsRefused(t *testing.T) {
+	withSet(t, fixtureSet(t))
+	in := seedIn()
+	in.Recipes = strings.Replace(pass1g, " libcxx.llvm.org", "", 1)
+	_, err := Validate(in)
+	if codeOf(err) != codeSeedRecipesIncomplete {
+		t.Fatalf("err = %v, want %s", err, codeSeedRecipesIncomplete)
+	}
+	if !strings.Contains(err.Error(), "recipes omits libcxx.llvm.org. ") {
+		t.Errorf("the message must name libcxx.llvm.org and only it: %v", err)
+	}
+}
+
+func TestSeedRecipesNamesEveryOmittedProject(t *testing.T) {
+	withSet(t, fixtureSet(t))
+	in := seedIn()
+	in.Recipes = "gnu.org/make"
+	_, err := Validate(in)
+	if codeOf(err) != codeSeedRecipesIncomplete {
+		t.Fatalf("err = %v", err)
+	}
+	for _, p := range []string{"go.dev", "libcxx.llvm.org", "gnu.org/glibc", "llvm.org"} {
+		if !strings.Contains(err.Error(), p) {
+			t.Errorf("the message omits %s: %v", p, err)
+		}
+	}
+}
+
+func TestSeedRecipesReadsTheSetAtTheOverlayRef(t *testing.T) {
+	var got string
+	fix := fixtureSet(t)
+	withSet(t, func(ref string) ([]byte, error) { got = ref; return fix(ref) })
+	in := seedIn()
+	in.Recipes = pass1g
+	in.OverlayRef = "abc123"
+	if _, err := Validate(in); err != nil {
+		t.Fatal(err)
+	}
+	if got != "abc123" {
+		t.Errorf("read at %q", got)
+	}
+	in.OverlayRef = ""
+	if _, err := Validate(in); err != nil {
+		t.Fatal(err)
+	}
+	if got != "main" {
+		t.Errorf("a blank overlay_ref reads %q, want main", got)
+	}
+}
+
+func TestFetchToolchainSetReadsTheOverlayAtTheRef(t *testing.T) {
+	var path string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path = r.URL.Path
+		if strings.Contains(r.URL.Path, "/gone/") {
+			http.NotFound(w, r)
+			return
+		}
+		io.WriteString(w, "members = {}\n")
+	}))
+	old := rawBase
+	rawBase = srv.URL + "/"
+	t.Cleanup(func() { rawBase = old })
+	got, err := fetchToolchainSet("abc")
+	if err != nil || string(got) != "members = {}\n" {
+		t.Fatalf("got %q, %v", got, err)
+	}
+	if path != "/abc/projects/go-zpkg/base-toolchain/package.hcl" {
+		t.Errorf("requested %s", path)
+	}
+	if _, err := fetchToolchainSet("gone"); err == nil || !strings.Contains(err.Error(), "404") {
+		t.Errorf("a 404 must be an error naming the status, got %v", err)
+	}
+	srv.Close()
+	func() {
+		defer func() {
+			if r := recover(); r != nil {
+				t.Errorf("a dead server must be returned as an error, not crash: %v", r)
+			}
+		}()
+		if _, err := fetchToolchainSet("abc"); err == nil {
+			t.Error("a dead server must be an error")
+		}
+	}()
+}
+
+func TestSeedRecipesUnreadMessageNamesTheCause(t *testing.T) {
+	withSet(t, func(string) ([]byte, error) { return nil, errors.New("HTTP 503 from the mirror") })
+	in := seedIn()
+	in.Recipes = pass1g
+	_, err := Validate(in)
+	if codeOf(err) != codeSeedRecipesUnread || !strings.Contains(err.Error(), "HTTP 503 from the mirror") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestSeedRecipesIsRefusedWhenTheSetCannotBeRead(t *testing.T) {
+	for name, fn := range map[string]func(string) ([]byte, error){
+		"network": func(string) ([]byte, error) { return nil, errors.New("404") },
+		"garbage": func(string) ([]byte, error) { return []byte("members = {{{"), nil },
+		"empty":   func(string) ([]byte, error) { return []byte("members = {}\n"), nil },
+	} {
+		withSet(t, fn)
+		in := seedIn()
+		in.Recipes = pass1g
+		if _, err := Validate(in); codeOf(err) != codeSeedRecipesUnread {
+			t.Errorf("%s: err = %v, want %s", name, err, codeSeedRecipesUnread)
+		}
+	}
+}
+
+// A blank recipes input is the file's own list, and a run that is not a seed
+// pass is never judged: neither may reach the network.
+func TestSeedRecipesOnlyJudgesASeedPassWithAList(t *testing.T) {
+	withSet(t, func(string) ([]byte, error) { t.Fatal("the set was read"); return nil, nil })
+	if _, err := Validate(seedIn()); err != nil {
+		t.Fatal(err)
+	}
+	in := okTo(lanDest)
+	in.Recipes = "lz4.org"
+	if _, err := Validate(in); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The codes inputcheck can emit and the codes builder/README.md documents are
+// one set, and every code is reached by a dispatch.
+func TestEmittedRefusalCodesEqualDocumentedCodes(t *testing.T) {
+	doc, err := os.ReadFile("../builder/README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(doc)
+	_, rest, ok := strings.Cut(text, "<!-- inputcheck-codes -->")
+	if !ok {
+		t.Fatal("builder/README.md has no inputcheck-codes table")
+	}
+	table, _, ok := strings.Cut(rest, "<!-- /inputcheck-codes -->")
+	if !ok {
+		t.Fatal("the inputcheck-codes table is not closed")
+	}
+	documented := map[string]bool{}
+	for _, m := range regexp.MustCompile("(?m)^\\| `([A-Z][A-Z0-9-]+)` \\|").FindAllStringSubmatch(table, -1) {
+		documented[m[1]] = true
+	}
+	if a, b := keys(refusalCodes), keys(documented); strings.Join(a, " ") != strings.Join(b, " ") {
+		t.Fatalf("emitted %v, documented %v", a, b)
+	}
+
+	withSet(t, fixtureSet(t))
+	incomplete := seedIn()
+	incomplete.Recipes = "gnu.org/make"
+	reached := map[string]bool{}
+	_, err = Validate(incomplete)
+	reached[codeOf(err)] = true
+	withSet(t, func(string) ([]byte, error) { return nil, errors.New("down") })
+	unread := seedIn()
+	unread.Recipes = pass1g
+	_, err = Validate(unread)
+	reached[codeOf(err)] = true
+	for c := range refusalCodes {
+		if !reached[c] {
+			t.Errorf("no dispatch in this test reaches %s", c)
+		}
+	}
+	for c := range reached {
+		if _, ok := refusalCodes[c]; !ok {
+			t.Errorf("a refusal carries the undeclared code %q", c)
+		}
+	}
+}
+
+func keys[V any](m map[string]V) []string {
+	var out []string
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}

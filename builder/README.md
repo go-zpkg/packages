@@ -76,7 +76,21 @@ this table is a list and not a lookup:
 | `mkdir`, then `sed`, want `libselinux.so.1` | their configure AUTO-DETECTS the builder's SELinux (`with_selinux=maybe` in gnulib's `m4/selinux-selinux-h.m4`). `--without-selinux` in the override. Do not find these one failed build at a time: `zpkb builder` reports every NEEDED soname the tree lacks, with who asks (zpkb#276) |
 | `fork/exec …/build/configure: no such file or directory`, with the tree FULL | `zpkb build` removed `paths.Install` before building, and for `gnu.org/bash` that is what `/bin/sh` points at — a symlink and not a copy, because `$ORIGIN` in bash's RUNPATH must resolve from the real location. **Rebuilding bash deleted the shell**, and the next `#!/bin/sh` exec died naming the SCRIPT, which exists, not the interpreter, which did not. Measured: bash is built 74th of 78 and all five packages after it fail, the 73 before do not; `gzip` alone builds, `bash` alone fails. Rebuilding `gnu.org/glibc` is the same wound one level deeper — it removes the loader every ELF names — which is why gen1 could not rebuild its toolchain at all (zpkb#292) |
 | `no libcxx.llvm.org for linux/s390x` | zpkb appends `+libcxx.llvm.org` to the dependency eval of **every** `--libc zpkx` build, and zpkx refuses the whole eval when one spec cannot resolve — so an absent libcxx takes down C builds too. It belongs in `seed/order.txt` |
-| `FACTORY-AMBIENT-MISSING` (exit 2, before anything builds) | zpkb ≥ v0.137.0 refuses a seed-pass recipe list that lacks `glibc`, `linux-headers`, `binutils` or `libcxx.llvm.org`. inputcheck exports `REQUIRE_AMBIENT=1` for both seed passes (`bootstrap=seed`, and the second pass that carries a `pass1-ledger` entry, which gets no `--seed-ledger`) and the build step passes `--require-ambient`; the seed recipe list must therefore hold `libcxx.llvm.org` after `llvm.org` |
+| `FACTORY-AMBIENT-MISSING` (exit 2, before anything builds) | zpkb ≥ v0.137.0 refuses a seed-pass recipe list that lacks `glibc`, `linux-headers`, `binutils` or `libcxx.llvm.org`. inputcheck exports `REQUIRE_AMBIENT=1` for both seed passes (`bootstrap=seed`, and the second pass that carries a `pass1-ledger` entry, which gets no `--seed-ledger`) and the build step passes `--require-ambient`; the seed recipe list must therefore hold `libcxx.llvm.org` after `llvm.org`. A **pass-2 dispatch that names only a few recipes** is refused with this code too, unless it includes the four ambient projects (`gnu.org/glibc`, `kernel.org/linux-headers`, `gnu.org/binutils`, `libcxx.llvm.org`): name them next to the recipes you mean to test |
+
+The pass-1 list is no longer typed by hand. `go run ./seedlist/cmd/seedlist
+--overlay <go-zpkg/recipes checkout at the overlay_ref>` prints it, in
+`seed/order.txt` order: the members of the set `go-zpkg/base-toolchain`, the
+four ambient projects and `go.dev`. inputcheck refuses a `bootstrap=seed`
+dispatch whose `recipes` omits one of them, with one of these codes (a test
+holds this table equal to the codes inputcheck can emit):
+
+<!-- inputcheck-codes -->
+| code | meaning |
+|---|---|
+| `SEED-RECIPES-INCOMPLETE` | `bootstrap=seed` with a `recipes` list that omits a member of the pass-1 list; the message names every omitted project |
+| `SEED-RECIPES-UNREAD` | the set `go-zpkg/base-toolchain` could not be read at `overlay_ref`, so the list cannot be judged; a refusal, never a pass |
+<!-- /inputcheck-codes -->
 
 Before dispatching anything on a new architecture, `zpkb builder --dry-run
 --platform <target> --toolchain builder/toolchain.txt` names every root that
