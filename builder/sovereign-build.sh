@@ -142,8 +142,8 @@ fi
 # run builds nothing it publishes. Judged here, on the host path of the lock, while
 # a refusal still costs nothing (builder/pass2-pins.sh, exit 3).
 if [ -n "${ZPKG_TRUSTED_KEYS:-}" ] && [ -z "${TEST_ONLY:-}" ]; then
-  # shellcheck disable=SC2086  # RECIPES is a word list
-  "$here/pass2-pins.sh" "${LOCK:-}" ${RECIPES:-}
+  # RECIPES goes as ONE argument; the gate splits it itself with globbing off.
+  "$here/pass2-pins.sh" "${LOCK:-}" "${RECIPES:-}"
 fi
 if [ -n "${LOCK:-}" ]; then
   [ -r "$LOCK" ] || { echo "::error::no lock at $LOCK"; exit 1; }
