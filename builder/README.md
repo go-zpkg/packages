@@ -95,6 +95,15 @@ holds this table equal to the codes inputcheck can emit):
 | `PASS2-UNPINNED` | a second pass (`ZPKG_TRUSTED_KEYS` set, not `test_only`) whose lock does not pin every project it builds exactly. Not emitted by inputcheck, which reads no file: `pass2pins` (Go), run by `builder/sovereign-build.sh` BEFORE the lock is copied in and before the chroot or the unshare, exits 3 naming every project of `RECIPES` (or every pin of the lock, when `recipes` is blank) that is absent from the lock or not pinned exactly, and a pass 2 with no lock, or a lock the parser refuses. It reads the lock with `artifact.ReadLock` and judges each pin with `LockPin.Exact` (artifact v0.107.0), so the lock reader and the gate cannot disagree: a project is matched by its whole name, the attribute order, line breaks and a duplicate key are the parser's business (a duplicate key is not refused: the last one wins, as in zpkb, and the gate judges that winning pin), the gate runs as a binary built beforehand (`PASS2PINS`), never `go run`, and the exact grammar is the one documented on `artifact.ValidateExactVersion` (first byte a digit, then `[0-9A-Za-z._+-]`, no `x` segment; so `v1.2.3`, `1~rc1`, `~1`, `latest` and `1.x` are refused) |
 <!-- /inputcheck-codes -->
 
+The `PASS2-UNPINNED` gate itself needs its binary: on a second pass,
+`builder/sovereign-build.sh` exits 1 (not 3, and with no code of its own) when
+`PASS2PINS` is unset or does not name an executable, printing
+`::error::PASS2PINS=<value> is not an executable`. There is no fallback to
+`go run`, because the build step runs with `HOME=/root`, where Go cannot create
+its cache. The fix is to build it first under the runner's own HOME,
+`go build -o <path> ./pass2pins`, and export that path as `PASS2PINS`, as
+`.github/workflows/build.yml` does (`bin/pass2pins`) before the sovereign step.
+
 A refusal made on the runner, inside the rootfs, after inputcheck has passed
 (`builder/dns-gate.sh`, run by `builder/sovereign-build.sh` before `zpkb factory`;
 a second pass has no DNS by design and skips it):
