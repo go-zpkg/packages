@@ -10,7 +10,13 @@ import (
 // The gate's own behaviour is tested in pass2pins/.
 func TestPass2PinsRunsBeforeTheChrootAndIsDocumented(t *testing.T) {
 	sh := readText(t, "builder/sovereign-build.sh")
-	gate := strings.Index(sh, "go run ./pass2pins")
+	if strings.Contains(sh, "go run") {
+		t.Error("the script must run the built pass2pins binary, never go run (HOME=/root has no Go cache)")
+	}
+	if !strings.Contains(readText(t, ".github/workflows/build.yml"), "go build -o \"${{ github.workspace }}/bin/pass2pins\" ./pass2pins") {
+		t.Error("build.yml does not build the pass2pins binary before the sovereign step")
+	}
+	gate := strings.Index(sh, `"$PASS2PINS" "$pins_lock"`)
 	copyLock := strings.Index(sh, `cp "$LOCK" "$root/lock.hcl"`)
 	unshare := strings.Index(sh, "unshare --mount --pid --fork")
 	if gate < 0 || copyLock < 0 || unshare < 0 || gate > copyLock || gate > unshare {

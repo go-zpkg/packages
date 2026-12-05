@@ -16,11 +16,13 @@
 // `::error::PASS2-UNPINNED: ...` and naming each bad project, when the lock is
 // missing, unreadable (a lock the parser refuses pins nothing), or any judged
 // project is absent from it or not pinned to one exact release. A project is
-// matched by its whole name; the parser refuses a duplicate key, so a ranged
-// duplicate cannot hide behind an exact one.
+// matched by its whole name. A duplicate key is NOT refused by the parser: the
+// last one wins, as in zpkb, and the gate judges that same winning pin.
 //
-// builder/sovereign-build.sh runs it BEFORE the lock is copied in and before
-// the chroot or the unshare, so a floating build never starts.
+// builder/sovereign-build.sh runs the BUILT binary (path in PASS2PINS, never
+// `go run`: the build runs with HOME=/root, where Go cannot create its cache)
+// BEFORE the lock is copied in and before the chroot or the unshare, so a
+// floating build never starts. A refusal's exit code 3 is the script's own.
 package main
 
 import (
