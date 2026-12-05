@@ -67,6 +67,17 @@ fi
 echo "NETNS-OK pass2=$pass2"
 EOF
   chmod +x "$r/usr/local/bin/zpkx" "$r/usr/local/bin/zpkb"
+  # What builder/dns-gate.sh needs in a pass-1 rootfs: a /bin/sh and a getent.
+  # The stub resolves every name unless the rootfs says its DNS is broken.
+  ln -s busybox "$r/bin/sh"
+  mkdir -p "$r/etc"
+  cat > "$r/bin/getent" <<'EOF'
+#!/bin/busybox sh
+[ ! -e /etc/dns-broken ] || exit 2
+echo "192.0.2.7 $2"
+EOF
+  chmod +x "$r/bin/getent"
+  if [ "${dnsbroken:-}" = 1 ]; then : > "$r/etc/dns-broken"; fi
 }
 
 run() { # <name> <expect> [env...]
@@ -104,5 +115,20 @@ grep -q 'SEED-OK' "$work/seeded.log"
 # A pass 1 seed with the ledger missing is refused before anything runs.
 if run noledger --expect=pass1 SOVEREIGN_SEED_FROM=oci://127.0.0.1:5111/seed SOVEREIGN_SEED_LEDGER="$work/absent.json"; then
   echo "a seed pass with no ledger was accepted"; exit 1
+fi
+# 5: a pass 1 whose rootfs cannot resolve is refused by the DNS gate before the
+# factory runs (pass-1 hardening: one failed lookup per project otherwise).
+dnsbroken=1
+if run nodns --expect=pass1; then
+  echo "a rootfs that cannot resolve was accepted"; exit 1
+fi
+dnsbroken=0
+grep -q 'ROOTFS-DNS-UNREACHABLE' "$work/nodns.log"
+if grep -q NETNS "$work/nodns.log"; then
+  echo "the factory ran in a rootfs whose DNS is broken"; exit 1
+fi
+# A second pass has no DNS by design, so the gate does not apply to it.
+if grep -q 'dns-gate' "$work/pass2.log"; then
+  echo "the DNS gate ran in a second pass"; exit 1
 fi
 echo "netns: all assertions held"

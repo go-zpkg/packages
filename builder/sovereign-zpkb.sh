@@ -36,7 +36,7 @@ export ZPKG_DIR=/zpkg HOME=/root
 
 mkdir -p "$root/recipes" "$root/advisories" "$root/dist" "$root/dev" "$root/proc" "$root/tmp" "$root/etc"
 chmod 1777 "$root/tmp"
-cp /etc/resolv.conf "$root/etc/resolv.conf"
+"$(cd "$(dirname "$0")" && pwd)/rootfs-resolv.sh" "$root"
 
 SUDO=""
 if [ "$(id -u)" -ne 0 ]; then SUDO="sudo"; fi

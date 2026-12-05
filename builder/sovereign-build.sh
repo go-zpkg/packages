@@ -50,12 +50,18 @@ advisories="${SOVEREIGN_ADVISORIES:-}"
 
 mkdir -p "$root/pantry" "$root/overrides" "$root/overlay" "$root/advisories" "$root/dist" "$root/dev" "$root/proc" "$root/tmp" "$root/etc"
 chmod 1777 "$root/tmp"
-cp /etc/resolv.conf "$root/etc/resolv.conf"
+here="$(cd "$(dirname "$0")" && pwd)"
+# Never a copy of the host's /etc/resolv.conf: that is a systemd-resolved stub
+# (127.0.0.53) that may not answer from in here (pass-1 hardening).
+"$here/rootfs-resolv.sh" "$root"
 
 log="${SOVEREIGN_LOG:-${RUNNER_TEMP:-/tmp}/zpkb.log}"
 
 SUDO=""
 if [ "$(id -u)" -ne 0 ]; then SUDO="sudo"; fi
+
+# The DNS gate runs INSIDE the rootfs, so it is put there (dns-gate.sh).
+$SUDO install -m 0755 "$here/dns-gate.sh" "$root/usr/local/bin/dns-gate"
 
 # A SEED PASS. $SOVEREIGN_SEED_FROM is the registry the build environment is
 # taken from (build.yml sets it for bootstrap=seed and for nothing else), and
@@ -268,6 +274,14 @@ $SUDO $PRESERVE \
       seeddigest="$(chroot "$r" /usr/local/bin/zpkx --seed-digest "$seedledger")"
       sd=(--seed-from "$seedfrom" --seed-ledger "$seedledger")
       sf=(--seed-ledger "$seedledger" --seed-ledger-sha256 "$seeddigest")
+    fi
+    # ROOTFS-DNS-UNREACHABLE: the names zpkb needs must resolve from in here,
+    # checked once before any project is tried. A second pass has no network
+    # but its registry (netallow), so it has nothing to resolve.
+    if [ -z "$netallow" ]; then
+      chroot "$r" /usr/local/bin/zpkx "${sd[@]}" \
+        +gnu.org/glibc +gnu.org/coreutils +gnu.org/make +llvm.org \
+        -- /bin/sh /usr/local/bin/dns-gate
     fi
     exec chroot "$r" /usr/local/bin/zpkx "${sd[@]}" \
       +gnu.org/glibc +gnu.org/coreutils +gnu.org/make +llvm.org \
