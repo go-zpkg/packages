@@ -20,22 +20,28 @@ const localRecipesArtifact = "v0.105.0"
 // path as a path: an older one turns `/pantry/projects` into a scheme-less URL,
 // every build tool's install check fails, and the factory drops the build
 // dependencies (review of go-zpkg/packages#568).
+//
+// Every workflow that runs the sovereign build is held to it, not only
+// build.yml: sovereign.yml installs the same two tools.
 func TestTheToolsTheBuildInstallsReadLocalRecipeDirectories(t *testing.T) {
-	wf := readText(t, ".github/workflows/build.yml")
 	re := regexp.MustCompile(`tools/(zpk[bx]-v[0-9][0-9.]*)"`)
 	seen := map[string]bool{}
-	for _, m := range re.FindAllStringSubmatch(wf, -1) {
-		seen[m[1]] = true
-	}
-	for _, want := range []string{"zpkb", "zpkx"} {
-		found := false
-		for dir := range seen {
-			if regexp.MustCompile(`^` + want + `-v`).MatchString(dir) {
-				found = true
-			}
+	for _, wfPath := range []string{".github/workflows/build.yml", ".github/workflows/sovereign.yml"} {
+		local := map[string]bool{}
+		for _, m := range re.FindAllStringSubmatch(readText(t, wfPath), -1) {
+			local[m[1]] = true
+			seen[m[1]] = true
 		}
-		if !found {
-			t.Fatalf("build.yml installs no %s from a tools/%s-v* side module", want, want)
+		for _, want := range []string{"zpkb", "zpkx"} {
+			found := false
+			for dir := range local {
+				if regexp.MustCompile(`^` + want + `-v`).MatchString(dir) {
+					found = true
+				}
+			}
+			if !found {
+				t.Fatalf("%s installs no %s from a tools/%s-v* side module", wfPath, want, want)
+			}
 		}
 	}
 	for dir := range seen {
