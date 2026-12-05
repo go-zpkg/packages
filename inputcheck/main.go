@@ -355,7 +355,14 @@ func Validate(in Inputs) (Result, error) {
 		if err := checkSeedPass(in, r.Effective); err != nil {
 			return r, err
 		}
+		if err := checkSeedLock(in.Lock); err != nil {
+			return r, err
+		}
 		if err := checkSeedRecipes(in.Recipes, ref); err != nil {
+			return r, err
+		}
+	} else if in.Pass1Ledger != "" {
+		if err := checkPass2Ambient(in.Recipes, in.Lock); err != nil {
 			return r, err
 		}
 	}

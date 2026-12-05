@@ -212,6 +212,10 @@ func TestEmittedRefusalCodesEqualDocumentedCodes(t *testing.T) {
 	unread.Recipes = pass1g
 	_, err = Validate(unread)
 	reached[codeOf(err)] = true
+	_, err = Validate(seedLockIn())
+	reached[codeOf(err)] = true
+	_, err = Validate(pass2In("gnu.org/make"))
+	reached[codeOf(err)] = true
 	for c := range refusalCodes {
 		if !reached[c] {
 			t.Errorf("no dispatch in this test reaches %s", c)
@@ -220,6 +224,63 @@ func TestEmittedRefusalCodesEqualDocumentedCodes(t *testing.T) {
 	for c := range reached {
 		if _, ok := refusalCodes[c]; !ok {
 			t.Errorf("a refusal carries the undeclared code %q", c)
+		}
+	}
+}
+
+func seedLockIn() Inputs {
+	in := seedIn()
+	in.Lock = "locks/seed.lock.hcl"
+	return in
+}
+
+func pass2In(recipes string) Inputs {
+	in := okTo(lanDest)
+	in.DistFrom = lanDest
+	in.ExtraKeys = "lan-1-1:RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3"
+	in.Pass1Ledger = testLedger
+	in.Recipes = recipes
+	return in
+}
+
+// lock overrides recipes at build time, so a seed dispatch that names one would
+// have its list judged and a different one built.
+func TestSeedWithALockIsRefused(t *testing.T) {
+	withSet(t, func(string) ([]byte, error) { t.Fatal("the set was read"); return nil, nil })
+	_, err := Validate(seedLockIn())
+	if codeOf(err) != codeSeedLockOverrides {
+		t.Fatalf("err = %v, want %s", err, codeSeedLockOverrides)
+	}
+	in := seedLockIn()
+	in.Lock = ""
+	in.Recipes = ""
+	if _, err := Validate(in); err != nil {
+		t.Errorf("a blank lock is no lock: %v", err)
+	}
+}
+
+// The pass-2 canary: one consumer recipe plus the four ambient projects passes,
+// and a list without them is refused before any runner is taken.
+func TestPass2CanaryNeedsTheAmbientProjects(t *testing.T) {
+	canary := "lz4.org gnu.org/glibc kernel.org/linux-headers gnu.org/binutils libcxx.llvm.org"
+	if _, err := Validate(pass2In(canary)); err != nil {
+		t.Fatalf("canary refused: %v", err)
+	}
+	_, err := Validate(pass2In("lz4.org"))
+	if codeOf(err) != codePass2AmbientMissing {
+		t.Fatalf("err = %v, want %s", err, codePass2AmbientMissing)
+	}
+	for _, p := range []string{"gnu.org/glibc", "kernel.org/linux-headers", "gnu.org/binutils", "libcxx.llvm.org"} {
+		if !strings.Contains(err.Error(), p) {
+			t.Errorf("the message omits %s: %v", p, err)
+		}
+	}
+	for name, in := range map[string]Inputs{"blank recipes": pass2In(""), "a lock": pass2In("lz4.org")} {
+		if name == "a lock" {
+			in.Lock = "locks/seed.lock.hcl"
+		}
+		if _, err := Validate(in); err != nil {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }

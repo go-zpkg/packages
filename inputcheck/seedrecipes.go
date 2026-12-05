@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/go-zpkg/packages/seedlist"
+	"github.com/go-zpkg/zpkb/buildscript"
 )
 
 // Stable refusal codes. A code is a contract with the people reading a red
@@ -16,12 +17,40 @@ import (
 const (
 	codeSeedRecipesIncomplete = "SEED-RECIPES-INCOMPLETE"
 	codeSeedRecipesUnread     = "SEED-RECIPES-UNREAD"
+	codeSeedLockOverrides     = "SEED-LOCK-OVERRIDES-RECIPES"
+	codePass2AmbientMissing   = "PASS2-AMBIENT-MISSING"
 )
 
 // refusalCodes is every code inputcheck can emit, with a one-line meaning.
 var refusalCodes = map[string]string{
 	codeSeedRecipesIncomplete: "a seed dispatch's recipes omit a member of the pass-1 list",
 	codeSeedRecipesUnread:     "the toolchain set could not be read at overlay_ref",
+	codeSeedLockOverrides:     "a seed dispatch names a lock, which replaces recipes, so the list judged is not the list built",
+	codePass2AmbientMissing:   "a pass-2 dispatch's recipes omit one of the factory's ambient projects",
+}
+
+// checkSeedLock refuses lock with bootstrap=seed: the build step lets the lock
+// override recipes, so SEED-RECIPES-INCOMPLETE would judge a list that is never
+// built (or be skipped). A seed pass is built from its recipes list.
+func checkSeedLock(lock string) error {
+	if lock == "" {
+		return nil
+	}
+	return refusal{codeSeedLockOverrides, "bootstrap=seed builds the recipes list and a lock overrides recipes, so the list that was judged would not be the one built; blank lock, and name the projects in recipes"}
+}
+
+// checkPass2Ambient refuses a pass-2 dispatch (a pass1-ledger entry) whose
+// recipes omit an ambient project, before a runner is taken: zpkb would refuse
+// it with FACTORY-AMBIENT-MISSING after the setup. A blank recipes input is the
+// file's own list, and a lock is zpkb's to judge.
+func checkPass2Ambient(recipes, lock string) error {
+	if strings.TrimSpace(recipes) == "" || lock != "" {
+		return nil
+	}
+	if missing := seedlist.Missing(recipes, buildscript.ZpkxAmbientProjects()); len(missing) > 0 {
+		return refusal{codePass2AmbientMissing, fmt.Sprintf("a pass-2 dispatch is handed --require-ambient and zpkb refuses (FACTORY-AMBIENT-MISSING) a list that lacks the ambient projects; recipes omits %s", strings.Join(missing, " "))}
+	}
+	return nil
 }
 
 // refusal is an error that carries its stable code.
