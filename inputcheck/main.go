@@ -361,7 +361,9 @@ func Validate(in Inputs) (Result, error) {
 		if err := checkSeedRecipes(in.Recipes, ref); err != nil {
 			return r, err
 		}
-	} else if in.Pass1Ledger != "" {
+	} else if in.Pass1Ledger != "" && !testOnly(in) && in.MirrorFrom == "" {
+		// zpkb's ambient gate does not judge a test-only run or a mirror
+		// (ambientgate.go), so neither is judged here.
 		if err := checkPass2Ambient(in.Recipes, in.Lock); err != nil {
 			return r, err
 		}
