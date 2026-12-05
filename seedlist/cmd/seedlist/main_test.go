@@ -77,3 +77,15 @@ func TestEachFailureNamesItsOwnCause(t *testing.T) {
 		}
 	}
 }
+
+func TestMainExitsWithTheRunStatus(t *testing.T) {
+	oldExit, oldArgs := osExit, os.Args
+	t.Cleanup(func() { osExit, os.Args = oldExit, oldArgs })
+	got := -1
+	osExit = func(c int) { got = c }
+	os.Args = []string{"seedlist"}
+	main()
+	if got != 1 {
+		t.Errorf("a run without --overlay exited %d, want 1", got)
+	}
+}
