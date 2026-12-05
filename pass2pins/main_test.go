@@ -126,7 +126,7 @@ func TestJudgesTheShapesALineMatcherMisread(t *testing.T) {
 
 func TestRefusesAMissingEmptyOrUnreadableLock(t *testing.T) {
 	c, _, errs := gate("")
-	refused(t, "no lock named", c, errs, "no lock")
+	refused(t, "no lock named", c, errs, "names no lock")
 	c, _, errs = gate(filepath.Join(t.TempDir(), "absent.hcl"), "lz4.org")
 	refused(t, "lock absent", c, errs, "no lock at")
 
@@ -143,6 +143,8 @@ func TestRefusesAMissingEmptyOrUnreadableLock(t *testing.T) {
 		}
 		c, _, errs := gate(p, "lz4.org")
 		refused(t, name, c, errs, p)
+		c, _, errs = gate(p)
+		refused(t, name+", no project named", c, errs, p)
 	}
 }
 

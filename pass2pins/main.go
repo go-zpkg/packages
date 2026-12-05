@@ -97,9 +97,7 @@ func judge(lock string, recipes []string) string {
 	}
 	var bad []string
 	if len(want) == 0 {
-		if len(l.Pins) == 0 {
-			return fmt.Sprintf("the lock %s holds no pin", lock)
-		}
+		// ReadLock refuses a lock with no pin, so l.Pins is never empty here.
 		for _, p := range l.Pins {
 			if p.Exact() != nil {
 				bad = append(bad, p.Project)
