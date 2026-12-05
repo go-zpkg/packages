@@ -169,3 +169,15 @@ func TestUsageErrorIsNotARefusal(t *testing.T) {
 		t.Errorf("no argument: want exit code 1 (a usage error, never 3), got %d", c)
 	}
 }
+
+func TestMainExitsWithTheGateCode(t *testing.T) {
+	oldExit, oldArgs := osExit, os.Args
+	t.Cleanup(func() { osExit, os.Args = oldExit, oldArgs })
+	got := -1
+	osExit = func(c int) { got = c }
+	os.Args = []string{"pass2pins", filepath.Join(t.TempDir(), "absent.hcl")}
+	main()
+	if got != 3 {
+		t.Fatalf("main must exit with the refusal code 3, got %d", got)
+	}
+}
