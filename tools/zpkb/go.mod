@@ -29,8 +29,8 @@ require (
 	github.com/go-git/go-git/v5 v5.19.3 // indirect
 	github.com/go-regexp/engine v0.3.2 // indirect
 	github.com/go-versions/semver v0.3.0 // indirect
-	github.com/go-zpkg/artifact v0.103.0 // indirect
-	github.com/go-zpkg/zpkb v0.130.1 // indirect
+	github.com/go-zpkg/artifact v0.104.0 // indirect
+	github.com/go-zpkg/zpkb v0.134.0 // indirect
 	github.com/go-zpkg/zpkm v0.11.1-0.20261130201558-05fd629ff937 // indirect
 	github.com/go-zpkg/zpkx v0.46.2 // indirect
 	github.com/golang/groupcache v0.0.0-20241129210726-2c02b8208cf8 // indirect
