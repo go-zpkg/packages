@@ -140,10 +140,15 @@ fi
 # ⛔ PASS2-UNPINNED, BEFORE ANY CHROOT OR NAMESPACE EXISTS. A second pass (it
 # trusts a pass-1 key) builds only what an exact pin in the lock names; a test-only
 # run builds nothing it publishes. Judged here, on the host path of the lock, while
-# a refusal still costs nothing (builder/pass2-pins.sh, exit 3).
+# a refusal still costs nothing (./pass2pins, exit 3).
 if [ -n "${ZPKG_TRUSTED_KEYS:-}" ] && [ -z "${TEST_ONLY:-}" ]; then
-  # RECIPES goes as ONE argument; the gate splits it itself with globbing off.
-  "$here/pass2-pins.sh" "${LOCK:-}" "${RECIPES:-}"
+  # RECIPES goes as ONE argument; the gate splits it itself, never globbing. The
+  # gate is Go (pass2pins): it reads the lock with artifact's parser and judges
+  # each pin with artifact's LockPin.Exact. The script's directory is the
+  # repository's builder/, so the module root is one up.
+  pins_lock="${LOCK:-}"
+  case "$pins_lock" in "" | /*) ;; *) pins_lock="$PWD/$pins_lock" ;; esac
+  (cd "$here/.." && go run ./pass2pins "$pins_lock" "${RECIPES:-}")
 fi
 if [ -n "${LOCK:-}" ]; then
   [ -r "$LOCK" ] || { echo "::error::no lock at $LOCK"; exit 1; }

@@ -89,7 +89,13 @@ run() { # <name> <expect> [env...]
 
 # A pass 2 needs a lock pinning exactly what it builds (PASS2-UNPINNED, judged
 # before the namespace exists), so the pass-2 cases carry one.
-echo '"lz4.org" = { version = "1.10.0" }' > "$work/pass2.lock.hcl"
+# The REAL lock shape (lockfile_version + a locked block), which pass2pins parses.
+cat > "$work/pass2.lock.hcl" <<'LOCK_EOF'
+lockfile_version = 1
+locked = {
+  "lz4.org" = { version = "1.10.0", spec = "s", tag = "v1.10.0" }
+}
+LOCK_EOF
 
 # 1: pass 2, one allowed endpoint.
 run pass2 --expect=pass2 ZPKG_TRUSTED_KEYS=lan-1-1:RWx SOVEREIGN_NET_ALLOW=127.0.0.1:5111 LOCK="$work/pass2.lock.hcl"

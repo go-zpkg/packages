@@ -4,7 +4,7 @@ go 1.27.4
 
 require (
 	github.com/go-attest/sign v0.3.0
-	github.com/go-zpkg/artifact v0.105.0
+	github.com/go-zpkg/artifact v0.107.0
 	github.com/go-zpkg/zpkb v0.137.0
 	github.com/hashicorp/hcl/v2 v2.25.0
 	github.com/spf13/cobra v1.10.2

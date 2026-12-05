@@ -35,9 +35,10 @@ var refusalCodes = map[string]string{
 // are decided on the runner, from a file inputcheck cannot read, by the script
 // named here. Pass 2's lock is a path in the workspace, and what it pins is only
 // known once the workspace is checked out, so the refusal is
-// builder/pass2-pins.sh's, before the chroot or the unshare.
+// pass2pins/main.go's (run by builder/sovereign-build.sh), before the chroot or
+// the unshare.
 var runnerCodes = map[string]string{
-	codePass2Unpinned: "builder/pass2-pins.sh",
+	codePass2Unpinned: "pass2pins/main.go",
 }
 
 // checkSeedLock refuses lock with bootstrap=seed: the build step lets the lock
