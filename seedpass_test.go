@@ -71,6 +71,31 @@ func TestTheBuildStepSetsTheSeedLedgerOnlyWithASeed(t *testing.T) {
 	}
 }
 
+// Inside the chroot only the registry is reachable, so zpkx must resolve its
+// +roots from the pantry and overlay mounted there, never over HTTP (run
+// 47499521924: `lookup raw.githubusercontent.com ... connection refused`).
+func TestTheChrootReadsRecipesFromTheMountedTrees(t *testing.T) {
+	sh := readText(t, "builder/sovereign-build.sh")
+	for _, want := range []string{
+		`mount --bind "$pantry" "$r/pantry"`,
+		"export ZPKG_RECIPES=/pantry/projects",
+		`mount --bind "$overlay" "$r/overlay"`,
+		"export ZPKG_RECIPES_OVERLAY=/overlay/projects",
+		"export ZPKG_RECIPES_OVERLAY=none",
+	} {
+		if !strings.Contains(sh, want) {
+			t.Errorf("sovereign-build.sh lacks %q", want)
+		}
+	}
+	// Both are set before zpkx runs, so it never sees the inherited URL.
+	exec := strings.Index(sh, `exec chroot "$r" /usr/local/bin/zpkx`)
+	for _, set := range []string{"export ZPKG_RECIPES=/pantry/projects", "export ZPKG_RECIPES_OVERLAY=none"} {
+		if i := strings.Index(sh, set); i < 0 || exec < 0 || i > exec {
+			t.Errorf("%q is not set before zpkx runs in the chroot", set)
+		}
+	}
+}
+
 // A second pass's binaries carry the first pass's seed glibc as their loader, so
 // the staging of its build environment must also stage that glibc: the pass-1
 // ledger digest inputcheck validated is handed to the REAL `zpkb builder` call

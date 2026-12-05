@@ -239,10 +239,21 @@ $SUDO $PRESERVE \
     mount -t proc proc "$r/proc"
     mount --bind "$pantry" "$r/pantry"
     mount --bind "$overrides" "$r/overrides"
+    # zpkx resolves its own +roots from recipes, and by default it reads them
+    # over HTTP from raw.githubusercontent.com. In here only the registry is
+    # reachable: run 47499521924 died on `lookup raw.githubusercontent.com ...
+    # connection refused` for every root. The trees it needs are the ones just
+    # mounted, so it reads THOSE, at the commits the workflow pinned.
+    export ZPKG_RECIPES=/pantry/projects
     ov=()
     if [ -n "$overlay" ]; then
       mount --bind "$overlay" "$r/overlay"
       ov=(--overlay /overlay)
+      export ZPKG_RECIPES_OVERLAY=/overlay/projects
+    else
+      # Not left to the inherited URL: a transport error on the overlay is
+      # "unknown", not "absent", and stops resolution as surely as the pantry.
+      export ZPKG_RECIPES_OVERLAY=none
     fi
     ad=()
     if [ -n "$advisories" ]; then
