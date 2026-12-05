@@ -53,6 +53,24 @@ func TestTheSeedReachesTheBuildOnlyThroughInputcheck(t *testing.T) {
 	}
 }
 
+// sovereign-build.sh refuses a ledger with no seed, so the build step sets the
+// ledger only when it sets a seed. Set unconditionally, it stopped every run that
+// is not a seed pass before it built anything (run 47498016477, the second pass).
+func TestTheBuildStepSetsTheSeedLedgerOnlyWithASeed(t *testing.T) {
+	build := stepOf(t, readText(t, ".github/workflows/build.yml"), "build + publish this chunk")
+	const want = "SOVEREIGN_SEED_LEDGER: ${{ env.SEED_FROM != '' && format('{0}/seed-ledger.json', runner.temp) || '' }}"
+	if !strings.Contains(build, want) {
+		t.Errorf("the build step does not tie the ledger to the seed; want %q", want)
+	}
+	if n := strings.Count(build, "SOVEREIGN_SEED_LEDGER:"); n != 1 {
+		t.Errorf("the build step sets SOVEREIGN_SEED_LEDGER %d times, want 1", n)
+	}
+	// And the script still refuses the half it must refuse.
+	if !strings.Contains(readText(t, "builder/sovereign-build.sh"), "SOVEREIGN_SEED_LEDGER is set and no seed is") {
+		t.Error("sovereign-build.sh no longer refuses a ledger with no seed")
+	}
+}
+
 // A second pass's binaries carry the first pass's seed glibc as their loader, so
 // the staging of its build environment must also stage that glibc: the pass-1
 // ledger digest inputcheck validated is handed to the REAL `zpkb builder` call
