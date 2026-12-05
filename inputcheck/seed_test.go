@@ -52,6 +52,38 @@ func TestOtherRunsHaveNoSeedAndAHostBootstrapKeepsItsFlag(t *testing.T) {
 	}
 }
 
+// Both seed passes ask the factory for its ambient-project gate: pass 1
+// (bootstrap=seed) and pass 2 (a pass1-ledger entry, which gets no
+// --seed-ledger and so no gate of its own). Every other run leaves it blank.
+func TestBothSeedPassesRequireTheAmbientProjects(t *testing.T) {
+	const key = "lan-1-1:RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3"
+	pass1, err := Validate(seedIn())
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := okTo(lanDest)
+	in.DistFrom = lanDest
+	in.ExtraKeys = key
+	in.Pass1Ledger = testLedger
+	pass2, err := Validate(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, err := Validate(okTo(lanDest))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct{ got, want string }{
+		"pass 1 (bootstrap=seed)":     {envOf(pass1)["REQUIRE_AMBIENT"], "1"},
+		"pass 2 (pass1-ledger entry)": {envOf(pass2)["REQUIRE_AMBIENT"], "1"},
+		"a plain run":                 {envOf(plain)["REQUIRE_AMBIENT"], ""},
+	} {
+		if c.got != c.want {
+			t.Errorf("%s: REQUIRE_AMBIENT = %q, want %q", name, c.got, c.want)
+		}
+	}
+}
+
 // A seed pass's outputs were built in somebody else's environment. They may be
 // pushed to the LAN, signed with an ephemeral key, and nowhere else.
 func TestASeedPassNeverPublishesToAHostedRegistry(t *testing.T) {

@@ -162,6 +162,31 @@ func TestTheLanLaneSignsWithAnEphemeralKey(t *testing.T) {
 	}
 }
 
+// Pass 2 (a pass1-ledger entry) gets no --seed-ledger, so the factory's
+// ambient-project gate is off there unless the flag is passed. inputcheck sets
+// REQUIRE_AMBIENT on both seed passes; the build step must hand it to the
+// factory in the sovereign lane (through the script's "$@", so the preserve-env
+// list is untouched) and in the direct lane.
+func TestBothSeedPassesHandTheFactoryRequireAmbient(t *testing.T) {
+	build := stepOf(t, readText(t, ".github/workflows/build.yml"), "build + publish this chunk")
+	const env = "REQUIRE_AMBIENT: ${{ env.REQUIRE_AMBIENT }}"
+	if !strings.Contains(build, env) {
+		t.Errorf("the build step does not set %q", env)
+	}
+	const flag = "${REQUIRE_AMBIENT:+--require-ambient}"
+	if n := strings.Count(build, flag); n != 2 {
+		t.Errorf("the build step passes %q %d times, want 2 (sovereign and direct lane)", flag, n)
+	}
+	sov := build[strings.Index(build, "builder/sovereign-build.sh"):]
+	sov = sov[:strings.Index(sov, "# zpkb runs with")]
+	if !strings.Contains(sov, flag) {
+		t.Error("the sovereign-build.sh call does not carry --require-ambient to the factory")
+	}
+	if !strings.Contains(readText(t, "builder/sovereign-build.sh"), `--artifacts /dist "$@"`) {
+		t.Error("sovereign-build.sh no longer forwards its extra arguments to the factory")
+	}
+}
+
 func TestTheSovereignScriptCarriesTheSeedAsPositionalsAndRefusesHalfOfIt(t *testing.T) {
 	sh := readText(t, "builder/sovereign-build.sh")
 	for _, want := range []string{

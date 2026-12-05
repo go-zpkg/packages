@@ -589,7 +589,7 @@ jobs:
         run: |
           # Static for the same reason as pkgx: zpkb is installed into the rootfs.
           # A tag, like zpkx above; the version go.mod links.
-          CGO_ENABLED=0 go -C "${{ github.workspace }}/tools/zpkb-v0.136.0" install github.com/go-zpkg/zpkb/cmd/zpkb
+          CGO_ENABLED=0 go -C "${{ github.workspace }}/tools/zpkb-v0.137.0" install github.com/go-zpkg/zpkb/cmd/zpkb
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       # The pantry is a recorded commit, never a moving branch: its recipe
@@ -1206,6 +1206,11 @@ jobs:
           # is" before building anything.
           SOVEREIGN_SEED_FROM: ${{ env.SEED_FROM }}
           SOVEREIGN_SEED_LEDGER: ${{ env.SEED_FROM != '' && format('{0}/seed-ledger.json', runner.temp) || '' }}
+          # "1" on BOTH seed passes (inputcheck): the factory then refuses a
+          # recipe list lacking glibc, linux-headers, binutils or
+          # libcxx.llvm.org (FACTORY-AMBIENT-MISSING), also on pass 2, which
+          # gets no --seed-ledger and so no gate of its own.
+          REQUIRE_AMBIENT: ${{ env.REQUIRE_AMBIENT }}
           # A VARIABLE zpkb reads through envBool, never
           # ${TEST_ONLY:+--test-only} on the command line below: `:+` tests
           # for non-empty and "0" is not empty, so that form turns the flag
@@ -1347,7 +1352,8 @@ jobs:
             builder/sovereign-build.sh \
               "$RUNNER_TEMP/rootfs" "$PWD/pantry" "$PWD/overrides" \
               ${GLIBC:+--glibc "$GLIBC"} \
-              ${VERSIONS:+--versions "$VERSIONS"}
+              ${VERSIONS:+--versions "$VERSIONS"} \
+              ${REQUIRE_AMBIENT:+--require-ambient}
             # zpkb runs with the chroot's root as its CWD, so everything it
             # writes lands in the rootfs and not in the workspace the upload
             # steps read. Without this the failure lists are LOST: a lot that
@@ -1388,6 +1394,7 @@ jobs:
               ${VERSIONS:+--versions "$VERSIONS"} \
               ${MIRROR_FROM:+--mirror-from "$MIRROR_FROM"} \
               ${REQUIRE_ORIGIN:+--require-origin} \
+              ${REQUIRE_AMBIENT:+--require-ambient} \
               ${SOURCE_KEYS:+--source-trust "$SOURCE_KEYS"} \
             ${SOURCE_MIRROR:+--source-mirror "$SOURCE_MIRROR"}
           fi
@@ -1948,7 +1955,7 @@ jobs:
         if: env.DECLARED_DIGEST != 'none'
         run: |
           # The version the build job installs; a tag, never a moving branch.
-          CGO_ENABLED=0 go -C "${{ github.workspace }}/tools/zpkb-v0.136.0" install github.com/go-zpkg/zpkb/cmd/zpkb
+          CGO_ENABLED=0 go -C "${{ github.workspace }}/tools/zpkb-v0.137.0" install github.com/go-zpkg/zpkb/cmd/zpkb
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       # `--to` is spelled here and must equal the plan's: the plan is input from

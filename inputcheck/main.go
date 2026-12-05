@@ -437,6 +437,12 @@ func Validate(in Inputs) (Result, error) {
 		// only. `seed` is a different thing, and handing it to that flag would
 		// build a seed pass from the runner's own tools.
 		{"BOOTSTRAP_HOST", bootstrapHost(in.Flags["bootstrap"])},
+		// Both seed passes hand `zpkb factory --require-ambient`: the factory
+		// refuses (FACTORY-AMBIENT-MISSING) a recipe list that lacks glibc,
+		// linux-headers, binutils or libcxx.llvm.org. Pass 1 is a seed pass;
+		// pass 2 is the run that carries a pass1-ledger entry and gets no
+		// --seed-ledger, so without this flag its gate would be inactive.
+		{"REQUIRE_AMBIENT", requireAmbient(seed, in.Pass1Ledger)},
 	}
 	return r, nil
 }
@@ -448,6 +454,15 @@ func Validate(in Inputs) (Result, error) {
 // exists, and the source it reads is a constant rather than an input — a
 // configurable seed registry is a configurable trust anchor.
 const bootstrapSeed = "seed"
+
+// requireAmbient is "1" for the two passes of a seed build — bootstrap=seed, or
+// a run that carries a pass1-ledger entry — and blank for every other run.
+func requireAmbient(seed bool, pass1Ledger string) string {
+	if seed || pass1Ledger != "" {
+		return "1"
+	}
+	return ""
+}
 
 // seedSource is the registry a seed pass reads its build environment from.
 const seedSource = "oci://ghcr.io/go-pkgx/packages"
