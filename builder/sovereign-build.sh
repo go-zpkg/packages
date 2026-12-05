@@ -151,7 +151,7 @@ if [ -n "${ZPKG_TRUSTED_KEYS:-}" ] && [ -z "${TEST_ONLY:-}" ]; then
   # The BUILT binary (PASS2PINS), never compiled here: the build step runs with
   # HOME=/root, where Go cannot create its cache. No fallback; its exit 3 is ours.
   [ -n "${PASS2PINS:-}" ] && [ -x "$PASS2PINS" ] || {
-    echo "::error::PASS2PINS=${PASS2PINS:-} is not an executable: build it first (go build -o <path> ./pass2pins) and pass its path"
+    echo "::error::PASS2PINS-MISSING: PASS2PINS=${PASS2PINS:-} is not an executable: build it first (go build -o <path> ./pass2pins) and pass its path"
     exit 1
   }
   "$PASS2PINS" "$pins_lock" "${RECIPES:-}"

@@ -132,7 +132,7 @@ fi
 rc=0
 PASS2PINS="$work/absent" run nobin --expect=pass2 ZPKG_TRUSTED_KEYS=lan-1-1:RWx SOVEREIGN_NET_ALLOW=127.0.0.1:5111 \
   LOCK="$work/pass2.lock.hcl" > "$work/nobin.out" 2>&1 || rc=$?
-[ "$rc" = 1 ] && grep -q 'PASS2PINS=' "$work/nobin.out" || { echo "a missing gate binary was not refused (rc $rc)"; cat "$work/nobin.out"; exit 1; }
+[ "$rc" = 1 ] && grep -q 'PASS2PINS-MISSING' "$work/nobin.out" || { echo "a missing gate binary was not refused (rc $rc)"; cat "$work/nobin.out"; exit 1; }
 
 # 3: pass 1 keeps the host network; the allow-list is refused there.
 run pass1 --expect=pass1
