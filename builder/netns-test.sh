@@ -134,6 +134,12 @@ PASS2PINS="$work/absent" run nobin --expect=pass2 ZPKG_TRUSTED_KEYS=lan-1-1:RWx 
   LOCK="$work/pass2.lock.hcl" > "$work/nobin.out" 2>&1 || rc=$?
 [ "$rc" = 1 ] && grep -q 'PASS2PINS-MISSING' "$work/nobin.out" || { echo "a missing gate binary was not refused (rc $rc)"; cat "$work/nobin.out"; exit 1; }
 
+# A directory passes [ -x ] but is no binary: the same refusal, not exit 126.
+rc=0
+PASS2PINS="$work/www" run nodir --expect=pass2 ZPKG_TRUSTED_KEYS=lan-1-1:RWx SOVEREIGN_NET_ALLOW=127.0.0.1:5111 \
+  LOCK="$work/pass2.lock.hcl" > "$work/nodir.out" 2>&1 || rc=$?
+[ "$rc" = 1 ] && grep -q 'PASS2PINS-MISSING' "$work/nodir.out" || { echo "a directory as the gate binary was not refused (rc $rc)"; cat "$work/nodir.out"; exit 1; }
+
 # 3: pass 1 keeps the host network; the allow-list is refused there.
 run pass1 --expect=pass1
 grep -q 'NETNS-OK pass2=0' "$work/pass1.log"
