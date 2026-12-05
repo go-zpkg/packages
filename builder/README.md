@@ -100,6 +100,7 @@ a second pass has no DNS by design and skips it):
 
 | code | meaning |
 | --- | --- |
+| `ROOTFS-RESOLV-EMPTY` | `builder/rootfs-resolv.sh` found no upstream nameserver: `/run/systemd/resolve/resolv.conf` is absent and `/etc/resolv.conf` has only loopback stubs (or is absent). It exits 3 naming the files it read and writes nothing, instead of an empty `resolv.conf` that ends as a silent SKIP. Give the host a real upstream resolver. |
 | `ROOTFS-DNS-UNREACHABLE` | `ftp.gnu.org` or `github.com` does not resolve from inside the rootfs (or `getent` is missing, so it could not be judged). The rootfs `resolv.conf` is built by `builder/rootfs-resolv.sh` from `/run/systemd/resolve/resolv.conf` or the host's `/etc/resolv.conf` with loopback nameservers removed: the host's `127.0.0.53` stub may not answer from in there. Pass-1 hardening only: the gate is skipped on pass 2, whose network namespace has no resolver by design (seed pass 2z7's 44 failed lookups came from there; see go-zpkg/packages#574). |
 
 Pass-2 canary (one consumer recipe, to prove the gate before a full pass):
