@@ -92,6 +92,7 @@ holds this table equal to the codes inputcheck can emit):
 | `SEED-RECIPES-UNREAD` | the set `go-zpkg/base-toolchain` could not be read at `overlay_ref`, so the list cannot be judged; a refusal, never a pass |
 | `SEED-LOCK-OVERRIDES-RECIPES` | `bootstrap=seed` with a `lock`: the build step lets the lock replace `recipes`, so the list judged would not be the list built; blank `lock` and name the projects in `recipes` |
 | `PASS2-AMBIENT-MISSING` | a pass-2 dispatch (a `pass1-ledger` entry in `extra_trusted_keys`) whose `recipes` omit one of the four ambient projects: refused before a runner is taken instead of by zpkb's `FACTORY-AMBIENT-MISSING` after setup; it judges what zpkb judges and no more: blank `recipes`, a `lock`, `test_only` and `mirror_from` are not judged |
+| `PASS2-UNPINNED` | a second pass (`ZPKG_TRUSTED_KEYS` set, not `test_only`) whose lock does not pin every project it builds exactly. Not emitted by inputcheck, which reads no file: `builder/pass2-pins.sh`, called by `builder/sovereign-build.sh` BEFORE the lock is copied in and before the chroot or the unshare, exits 3 naming every project of `RECIPES` (or every entry of the lock, when `recipes` is blank) that lacks an exact `<project> = { version "<exact>" ... }` pin, and a pass 2 with no lock at all |
 <!-- /inputcheck-codes -->
 
 A refusal made on the runner, inside the rootfs, after inputcheck has passed

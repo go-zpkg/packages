@@ -216,6 +216,14 @@ func TestEmittedRefusalCodesEqualDocumentedCodes(t *testing.T) {
 	reached[codeOf(err)] = true
 	_, err = Validate(pass2In("gnu.org/make"))
 	reached[codeOf(err)] = true
+	for c, script := range runnerCodes {
+		// Decided on the runner: the script must spell the code it is named for.
+		src, err := os.ReadFile("../" + script)
+		if err != nil || !strings.Contains(string(src), c) {
+			t.Errorf("%s is a runner code of %s, which does not spell it (%v)", c, script, err)
+		}
+		reached[c] = true
+	}
 	for c := range refusalCodes {
 		if !reached[c] {
 			t.Errorf("no dispatch in this test reaches %s", c)

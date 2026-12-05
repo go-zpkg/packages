@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -100,6 +101,10 @@ func TestTheRootfsResolverRefusesWhenNoUpstreamNameserver(t *testing.T) {
 		out, err := cmd.CombinedOutput()
 		if err == nil || !strings.Contains(string(out), "ROOTFS-RESOLV-EMPTY") {
 			t.Fatalf("%s: want a ROOTFS-RESOLV-EMPTY refusal, got err=%v out=%s", name, err, out)
+		}
+		var ee *exec.ExitError
+		if !errors.As(err, &ee) || ee.ExitCode() != 3 {
+			t.Fatalf("%s: want exit code 3, got %v", name, err)
 		}
 		if name == "loopback stub only" && !strings.Contains(string(out), stub) {
 			t.Errorf("%s: the refusal does not name %s: %s", name, stub, out)

@@ -137,6 +137,14 @@ fi
 # "a variable set on one side of a boundary and not carried across". Here it
 # would have been carried across and pointed at nothing, which reads as a
 # missing lock rather than as a missing mount.
+# ⛔ PASS2-UNPINNED, BEFORE ANY CHROOT OR NAMESPACE EXISTS. A second pass (it
+# trusts a pass-1 key) builds only what an exact pin in the lock names; a test-only
+# run builds nothing it publishes. Judged here, on the host path of the lock, while
+# a refusal still costs nothing (builder/pass2-pins.sh, exit 3).
+if [ -n "${ZPKG_TRUSTED_KEYS:-}" ] && [ -z "${TEST_ONLY:-}" ]; then
+  # shellcheck disable=SC2086  # RECIPES is a word list
+  "$here/pass2-pins.sh" "${LOCK:-}" ${RECIPES:-}
+fi
 if [ -n "${LOCK:-}" ]; then
   [ -r "$LOCK" ] || { echo "::error::no lock at $LOCK"; exit 1; }
   echo "sovereign build locked by $LOCK ($(grep -c '= { version' "$LOCK") pin(s))"
