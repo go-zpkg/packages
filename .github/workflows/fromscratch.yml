@@ -156,11 +156,12 @@ jobs:
             # docker would have handed it.
             root="$work/$tag"; rm -rf "$root"
             mkdir -p "$root/root" "$root/etc" "$root/tmp" "$root/dev"; chmod 1777 "$root/tmp"
-            # Never a copy of the host's file (a systemd-resolved stub, 127.0.0.53,
-            # may not answer from in here): the same script build.yml uses. The
+            # The same script build.yml uses, for consistency: this chroot shares
+            # the host's network namespace (see scratch() above), so the copy of
+            # the host's file did not fail here. The script refuses
+            # (ROOTFS-RESOLV-EMPTY) on a host with no upstream nameserver. The
             # DNS gate (builder/dns-gate.sh) needs sh and getent, and this root
-            # has neither by design, so a resolver failure still surfaces as the
-            # install's own error.
+            # has neither by design.
             "$GITHUB_WORKSPACE/builder/rootfs-resolv.sh" "$root"
             # `zpkm image` names the binary /zpkm in its RUN/ENTRYPOINT.
             cp "$PKGM" "$root/zpkm"; chmod 755 "$root/zpkm"

@@ -82,6 +82,37 @@ func TestTheRootfsResolverHasNoLoopbackNameserver(t *testing.T) {
 	}
 }
 
+// A host with only a loopback stub, or no readable resolver file, must make
+// rootfs-resolv.sh refuse (ROOTFS-RESOLV-EMPTY, naming the files it read), never
+// write an empty resolv.conf.
+func TestTheRootfsResolverRefusesWhenNoUpstreamNameserver(t *testing.T) {
+	stub := filepath.Join(t.TempDir(), "stub.conf")
+	if err := os.WriteFile(stub, []byte("nameserver 127.0.0.53\nnameserver ::1\noptions edns0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for name, sources := range map[string]string{
+		"loopback stub only": stub,
+		"nothing readable":   filepath.Join(t.TempDir(), "absent.conf"),
+	} {
+		root := t.TempDir()
+		cmd := exec.Command("sh", "builder/rootfs-resolv.sh", root)
+		cmd.Env = append(os.Environ(), "ROOTFS_RESOLV_SOURCES="+sources)
+		out, err := cmd.CombinedOutput()
+		if err == nil || !strings.Contains(string(out), "ROOTFS-RESOLV-EMPTY") {
+			t.Fatalf("%s: want a ROOTFS-RESOLV-EMPTY refusal, got err=%v out=%s", name, err, out)
+		}
+		if name == "loopback stub only" && !strings.Contains(string(out), stub) {
+			t.Errorf("%s: the refusal does not name %s: %s", name, stub, out)
+		}
+		if _, err := os.Stat(filepath.Join(root, "etc", "resolv.conf")); err == nil {
+			t.Errorf("%s: an empty resolv.conf was written", name)
+		}
+	}
+	if !strings.Contains(readText(t, "builder/README.md"), "`ROOTFS-RESOLV-EMPTY`") {
+		t.Error("builder/README.md does not document ROOTFS-RESOLV-EMPTY")
+	}
+}
+
 // The failure lists must reach the upload steps when the build fails: the copy
 // out must not sit after a command `-e` can end the step on.
 func TestTheFailureListsAreCopiedOutEvenWhenTheBuildFails(t *testing.T) {
