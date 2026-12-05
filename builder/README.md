@@ -94,6 +94,14 @@ holds this table equal to the codes inputcheck can emit):
 | `PASS2-AMBIENT-MISSING` | a pass-2 dispatch (a `pass1-ledger` entry in `extra_trusted_keys`) whose `recipes` omit one of the four ambient projects: refused before a runner is taken instead of by zpkb's `FACTORY-AMBIENT-MISSING` after setup; it judges what zpkb judges and no more: blank `recipes`, a `lock`, `test_only` and `mirror_from` are not judged |
 <!-- /inputcheck-codes -->
 
+A refusal made on the runner, inside the rootfs, after inputcheck has passed
+(`builder/dns-gate.sh`, run by `builder/sovereign-build.sh` before `zpkb factory`;
+a second pass has no DNS by design and skips it):
+
+| code | meaning |
+| --- | --- |
+| `ROOTFS-DNS-UNREACHABLE` | `ftp.gnu.org` or `github.com` does not resolve from inside the rootfs (or `getent` is missing, so it could not be judged). The rootfs `resolv.conf` is built by `builder/rootfs-resolv.sh` from `/run/systemd/resolve/resolv.conf` or the host's `/etc/resolv.conf` with loopback nameservers removed: the host's `127.0.0.53` stub never answers from in there (seed pass 2z7: 44 projects, `lookup ftp.gnu.org on 127.0.0.53:53: connection refused`, 0 built). |
+
 Pass-2 canary (one consumer recipe, to prove the gate before a full pass):
 dispatch with `recipes` = the consumer, `gnu.org/glibc`,
 `kernel.org/linux-headers`, `gnu.org/binutils` and `libcxx.llvm.org`, the

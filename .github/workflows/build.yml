@@ -1346,6 +1346,13 @@ jobs:
             else
               export SOVEREIGN_STRICT=0
             fi
+            # ⛔ THE COPY-OUT BELOW MUST RUN WHEN THE BUILD FAILS. The step's
+            # shell is `-e`, so a failing sovereign-build.sh used to end the
+            # step before the copy and the failure lists were LOST (seed pass
+            # 2z7: "No files were found" for failures.txt and
+            # failures-detail.txt, on the one run that needed them). The
+            # status is kept and re-raised AFTER the copy.
+            rc=0
             SOVEREIGN_OVERLAY="$PWD/overlay" \
             SOVEREIGN_ADVISORIES="$PWD/advisories" \
             SOVEREIGN_NET_ALLOW="${NET_ALLOW:-}" \
@@ -1353,7 +1360,7 @@ jobs:
               "$RUNNER_TEMP/rootfs" "$PWD/pantry" "$PWD/overrides" \
               ${GLIBC:+--glibc "$GLIBC"} \
               ${VERSIONS:+--versions "$VERSIONS"} \
-              ${REQUIRE_AMBIENT:+--require-ambient}
+              ${REQUIRE_AMBIENT:+--require-ambient} || rc=$?
             # zpkb runs with the chroot's root as its CWD, so everything it
             # writes lands in the rootfs and not in the workspace the upload
             # steps read. Without this the failure lists are LOST: a lot that
@@ -1367,6 +1374,7 @@ jobs:
             for f in failures.txt failures-detail.txt tests.txt; do
               cp "$RUNNER_TEMP/rootfs/$f" "$f" 2>/dev/null || true
             done
+            exit "$rc"
           else
             # --to follows ZPKG_DIST rather than naming ghcr again: the two
             # must not be able to disagree, and a seed pass that READ a
