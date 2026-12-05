@@ -156,7 +156,12 @@ jobs:
             # docker would have handed it.
             root="$work/$tag"; rm -rf "$root"
             mkdir -p "$root/root" "$root/etc" "$root/tmp" "$root/dev"; chmod 1777 "$root/tmp"
-            cp /etc/resolv.conf "$root/etc/resolv.conf"
+            # Never a copy of the host's file (a systemd-resolved stub, 127.0.0.53,
+            # may not answer from in here): the same script build.yml uses. The
+            # DNS gate (builder/dns-gate.sh) needs sh and getent, and this root
+            # has neither by design, so a resolver failure still surfaces as the
+            # install's own error.
+            "$GITHUB_WORKSPACE/builder/rootfs-resolv.sh" "$root"
             # `zpkm image` names the binary /zpkm in its RUN/ENTRYPOINT.
             cp "$PKGM" "$root/zpkm"; chmod 755 "$root/zpkm"
             # A failed install == the closure is not fully published for amd64 yet
