@@ -117,7 +117,7 @@ if run noledger --expect=pass1 SOVEREIGN_SEED_FROM=oci://127.0.0.1:5111/seed SOV
   echo "a seed pass with no ledger was accepted"; exit 1
 fi
 # 5: a pass 1 whose rootfs cannot resolve is refused by the DNS gate before the
-# factory runs (seed pass 2z7: 44 projects each failed on a refused lookup).
+# factory runs (pass-1 hardening: one failed lookup per project otherwise).
 dnsbroken=1
 if run nodns --expect=pass1; then
   echo "a rootfs that cannot resolve was accepted"; exit 1

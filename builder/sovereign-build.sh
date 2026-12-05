@@ -52,7 +52,7 @@ mkdir -p "$root/pantry" "$root/overrides" "$root/overlay" "$root/advisories" "$r
 chmod 1777 "$root/tmp"
 here="$(cd "$(dirname "$0")" && pwd)"
 # Never a copy of the host's /etc/resolv.conf: that is a systemd-resolved stub
-# (127.0.0.53) that does not answer from in here (seed pass 2z7).
+# (127.0.0.53) that may not answer from in here (pass-1 hardening).
 "$here/rootfs-resolv.sh" "$root"
 
 log="${SOVEREIGN_LOG:-${RUNNER_TEMP:-/tmp}/zpkb.log}"

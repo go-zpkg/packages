@@ -1,15 +1,12 @@
 #!/bin/sh
 # Install the resolver a sovereign rootfs reads: builder/rootfs-resolv.sh <rootfs>.
 #
-# ⛔ NEVER THE HOST'S STUB. On a systemd-resolved host /etc/resolv.conf names
-# 127.0.0.53, a listener that exists in the HOST's network namespace and not in
-# the job container or chroot that copied the file. Seed pass 2z7 (run
-# 47557225664) copied it and every one of 44 projects died on
-#
-#   lookup ftp.gnu.org on 127.0.0.53:53: read: connection refused
-#
-# so 0 were built. The upstream list systemd-resolved keeps for exactly this
-# reason is /run/systemd/resolve/resolv.conf; it is read first. Any loopback
+# Pass-1 hardening, NEVER THE HOST'S STUB. On a systemd-resolved host
+# /etc/resolv.conf names 127.0.0.53, a listener that may not exist in the
+# network namespace of the job container or chroot that copied the file. (It
+# was NOT the cause of seed pass 2z7, which was a pass 2 in a network
+# namespace with no resolver at all.) The upstream list systemd-resolved keeps
+# for exactly this is /run/systemd/resolve/resolv.conf; it is read first. Any loopback
 # nameserver is dropped from whichever file is used. If no real nameserver is
 # left the file is written with none (and a warning), so the build's DNS gate
 # (builder/dns-gate.sh, code ROOTFS-DNS-UNREACHABLE) refuses with a named reason

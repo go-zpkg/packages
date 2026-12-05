@@ -3,10 +3,12 @@
 # builder/dns-gate.sh [name...]   (default: ftp.gnu.org github.com)
 #
 # Refusal code ROOTFS-DNS-UNREACHABLE: a name zpkb needs does not resolve from
-# in here. Seed pass 2z7 learned that after 44 projects had each failed on
-# `lookup ftp.gnu.org ... connection refused`; the check costs one lookup per
-# name and runs before any of them. A gate that cannot judge (no `getent`) is
-# not a pass, so that refuses too.
+# in here. Pass-1 hardening: a broken rootfs resolver would otherwise show up as
+# one failed lookup per project; the check costs one lookup per name and runs
+# before any of them. It is skipped on pass 2, whose network namespace has no
+# resolver at all by design (the registry is reached by IP). A gate that cannot
+# judge (no `getent`) is not a pass, so that refuses too. Shell builtins only:
+# grep and tr may be missing from the rootfs.
 set -u
 
 [ "$#" -gt 0 ] || set -- ftp.gnu.org github.com
@@ -21,7 +23,13 @@ for name in "$@"; do
   if getent hosts "$name" >/dev/null 2>&1; then
     echo "dns-gate: $name resolves"
   else
-    echo "::error::ROOTFS-DNS-UNREACHABLE: $name does not resolve inside the rootfs (resolv.conf: $(grep -E '^nameserver' /etc/resolv.conf 2>/dev/null | tr '\n' ' '))"
+    ns=""
+    if [ -r /etc/resolv.conf ]; then
+      while read -r key val _; do
+        [ "$key" = nameserver ] && ns="$ns $val"
+      done </etc/resolv.conf
+    fi
+    echo "::error::ROOTFS-DNS-UNREACHABLE: $name does not resolve inside the rootfs (nameservers:${ns:- none})"
     bad=1
   fi
 done

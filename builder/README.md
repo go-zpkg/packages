@@ -100,7 +100,7 @@ a second pass has no DNS by design and skips it):
 
 | code | meaning |
 | --- | --- |
-| `ROOTFS-DNS-UNREACHABLE` | `ftp.gnu.org` or `github.com` does not resolve from inside the rootfs (or `getent` is missing, so it could not be judged). The rootfs `resolv.conf` is built by `builder/rootfs-resolv.sh` from `/run/systemd/resolve/resolv.conf` or the host's `/etc/resolv.conf` with loopback nameservers removed: the host's `127.0.0.53` stub never answers from in there (seed pass 2z7: 44 projects, `lookup ftp.gnu.org on 127.0.0.53:53: connection refused`, 0 built). |
+| `ROOTFS-DNS-UNREACHABLE` | `ftp.gnu.org` or `github.com` does not resolve from inside the rootfs (or `getent` is missing, so it could not be judged). The rootfs `resolv.conf` is built by `builder/rootfs-resolv.sh` from `/run/systemd/resolve/resolv.conf` or the host's `/etc/resolv.conf` with loopback nameservers removed: the host's `127.0.0.53` stub may not answer from in there. Pass-1 hardening only: the gate is skipped on pass 2, whose network namespace has no resolver by design (seed pass 2z7's 44 failed lookups came from there; see go-zpkg/packages#574). |
 
 Pass-2 canary (one consumer recipe, to prove the gate before a full pass):
 dispatch with `recipes` = the consumer, `gnu.org/glibc`,

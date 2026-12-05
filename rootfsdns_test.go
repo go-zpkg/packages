@@ -9,8 +9,8 @@ import (
 )
 
 // ⛔ THE ROOTFS NEVER GETS THE HOST'S STUB, AND A NAME IT CANNOT RESOLVE STOPS
-// THE BUILD BEFORE THE FIRST PROJECT (seed pass 2z7, run 47557225664: 44 projects
-// each died on `lookup ftp.gnu.org on 127.0.0.53:53: connection refused`).
+// THE BUILD BEFORE THE FIRST PROJECT (pass-1 hardening; seed pass 2z7 was a
+// pass 2 whose network namespace has no resolver, a different cause).
 func TestTheRootfsResolverIsNeverACopyOfTheHostFile(t *testing.T) {
 	for _, f := range []string{"builder/sovereign-build.sh", "builder/sovereign-zpkb.sh"} {
 		sh := readText(t, f)
