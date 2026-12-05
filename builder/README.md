@@ -91,13 +91,14 @@ holds this table equal to the codes inputcheck can emit):
 | `SEED-RECIPES-INCOMPLETE` | `bootstrap=seed` with a `recipes` list that omits a member of the pass-1 list; the message names every omitted project |
 | `SEED-RECIPES-UNREAD` | the set `go-zpkg/base-toolchain` could not be read at `overlay_ref`, so the list cannot be judged; a refusal, never a pass |
 | `SEED-LOCK-OVERRIDES-RECIPES` | `bootstrap=seed` with a `lock`: the build step lets the lock replace `recipes`, so the list judged would not be the list built; blank `lock` and name the projects in `recipes` |
-| `PASS2-AMBIENT-MISSING` | a pass-2 dispatch (a `pass1-ledger` entry in `extra_trusted_keys`) whose `recipes` omit one of the four ambient projects: refused before a runner is taken instead of by zpkb's `FACTORY-AMBIENT-MISSING` after setup; blank `recipes` and a `lock` are not judged here |
+| `PASS2-AMBIENT-MISSING` | a pass-2 dispatch (a `pass1-ledger` entry in `extra_trusted_keys`) whose `recipes` omit one of the four ambient projects: refused before a runner is taken instead of by zpkb's `FACTORY-AMBIENT-MISSING` after setup; it judges what zpkb judges and no more: blank `recipes`, a `lock`, `test_only` and `mirror_from` are not judged |
 <!-- /inputcheck-codes -->
 
 Pass-2 canary (one consumer recipe, to prove the gate before a full pass):
 dispatch with `recipes` = the consumer, `gnu.org/glibc`,
 `kernel.org/linux-headers`, `gnu.org/binutils` and `libcxx.llvm.org`, the
-pass-1 `extra_trusted_keys` with its `pass1-ledger` entry, and a LAN or
+pass-1 `extra_trusted_keys` with its `pass1-ledger` entry, `force: 0` (else
+a manual dispatch rebuilds the four ambient projects too), and a LAN or
 loopback `oci_to`/`dist_from`. It must pass `FACTORY-AMBIENT-MISSING`.
 
 Before dispatching anything on a new architecture, `zpkb builder --dry-run

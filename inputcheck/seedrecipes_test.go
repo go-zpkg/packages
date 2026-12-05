@@ -285,6 +285,21 @@ func TestPass2CanaryNeedsTheAmbientProjects(t *testing.T) {
 	}
 }
 
+// zpkb's ambient gate skips a test-only run and a mirror; so does inputcheck.
+func TestPass2AmbientGateSkipsTestOnlyAndMirror(t *testing.T) {
+	in := pass2In("lz4.org")
+	in.Flags["test_only"] = "1"
+	if _, err := Validate(in); err != nil {
+		t.Errorf("test_only: %v", err)
+	}
+	in = pass2In("lz4.org")
+	in.MirrorFrom = "oci://ghcr.io/go-zpkg/packages"
+	in.RequireOrigin = "1"
+	if _, err := Validate(in); codeOf(err) == codePass2AmbientMissing {
+		t.Errorf("mirror_from: %v", err)
+	}
+}
+
 func keys[V any](m map[string]V) []string {
 	var out []string
 	for k := range m {
