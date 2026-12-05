@@ -476,6 +476,11 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      # The pass-2 pins gate is a Go program, built here and run as a binary.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with: { go-version: '1.27.4' }
+      - name: build the pass-2 pins gate
+        run: CGO_ENABLED=0 go build -o "$RUNNER_TEMP/pass2pins" ./pass2pins
       - name: install socat and a static busybox
         run: |
           sudo apt-get -o DPkg::Lock::Timeout=900 update
@@ -483,4 +488,4 @@ jobs:
       - name: builder/netns-test.sh
         run: |
           work="$(mktemp -d)"
-          builder/netns-test.sh "$work"
+          PASS2PINS="$RUNNER_TEMP/pass2pins" builder/netns-test.sh "$work"

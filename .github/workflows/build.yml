@@ -592,6 +592,14 @@ jobs:
           CGO_ENABLED=0 go -C "${{ github.workspace }}/tools/zpkb-v0.137.0" install github.com/go-zpkg/zpkb/cmd/zpkb
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
+      - name: build the pass-2 pins gate
+        run: |
+          # Built here, under the runner's own HOME: the build step sets HOME=/root,
+          # where Go cannot create its cache, so sovereign-build.sh must never
+          # compile it on the spot. It runs this binary (PASS2PINS, exported by the
+          # sovereign step) and refuses if it is absent.
+          CGO_ENABLED=0 go build -o "${{ github.workspace }}/bin/pass2pins" ./pass2pins
+
       # The pantry is a recorded commit, never a moving branch: its recipe
       # scripts run during the build, so which commit that is has to be a
       # decision somebody wrote down (the `pantry_ref` input, whose default is
@@ -1336,6 +1344,7 @@ jobs:
             # one of them silently stops being sovereign.
             # A chunk is best-effort by design, so it must NOT fail on "0 built".
             export ZPKG_DIR=/zpkg HOME=/root
+            export PASS2PINS="$PWD/bin/pass2pins"
             # A chunk is best-effort: the tally and the failure artifacts are
             # the result, and a recipe that genuinely does not build must not
             # paint the whole lot red. The proof job keeps the strict posture.

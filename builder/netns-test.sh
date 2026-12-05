@@ -13,6 +13,10 @@ set -euo pipefail
 
 work="${1:?work directory}"
 here="$(cd "$(dirname "$0")" && pwd)"
+# The pins gate is a binary built beforehand (go build -o <path> ./pass2pins),
+# exactly as the build workflow does: the script never compiles it itself.
+: "${PASS2PINS:?path of the built pass2pins binary}"
+export PASS2PINS
 mkdir -p "$work/www" "$work/pantry" "$work/overrides"
 echo allowed > "$work/www/probe"
 
@@ -87,17 +91,48 @@ run() { # <name> <expect> [env...]
     "$here/sovereign-build.sh" "$work/$name" "$work/pantry" "$work/overrides" "$expect"
 }
 
+# A pass 2 needs a lock pinning exactly what it builds (PASS2-UNPINNED, judged
+# before the namespace exists), so the pass-2 cases carry one.
+# The REAL lock shape (lockfile_version + a locked block), which pass2pins parses.
+cat > "$work/pass2.lock.hcl" <<'LOCK_EOF'
+lockfile_version = 1
+locked = {
+  "lz4.org" = { version = "1.10.0", spec = "s", tag = "v1.10.0" }
+}
+LOCK_EOF
+
 # 1: pass 2, one allowed endpoint.
-run pass2 --expect=pass2 ZPKG_TRUSTED_KEYS=lan-1-1:RWx SOVEREIGN_NET_ALLOW=127.0.0.1:5111
+run pass2 --expect=pass2 ZPKG_TRUSTED_KEYS=lan-1-1:RWx SOVEREIGN_NET_ALLOW=127.0.0.1:5111 LOCK="$work/pass2.lock.hcl"
 grep -q 'NETNS-OK pass2=1' "$work/pass2.log"
 
 # 2: pass 2 with no allow-list is refused, and nothing ran.
-if run refused --expect=pass2 ZPKG_TRUSTED_KEYS=lan-1-1:RWx; then
+if run refused --expect=pass2 ZPKG_TRUSTED_KEYS=lan-1-1:RWx LOCK="$work/pass2.lock.hcl"; then
   echo "pass 2 without SOVEREIGN_NET_ALLOW was accepted"; exit 1
 fi
 if [ -e "$work/refused.log" ] && grep -q NETNS "$work/refused.log"; then
   echo "pass 2 without SOVEREIGN_NET_ALLOW ran"; exit 1
 fi
+
+# 2b: the gate itself refuses a RANGED pin: exit 3, PASS2-UNPINNED, and nothing ran.
+cat > "$work/ranged.lock.hcl" <<'LOCK_EOF'
+lockfile_version = 1
+locked = {
+  "lz4.org" = { version = "~1", spec = "s", tag = "v1" }
+}
+LOCK_EOF
+rc=0
+run ranged --expect=pass2 ZPKG_TRUSTED_KEYS=lan-1-1:RWx SOVEREIGN_NET_ALLOW=127.0.0.1:5111 \
+  LOCK="$work/ranged.lock.hcl" > "$work/ranged.out" 2>&1 || rc=$?
+[ "$rc" = 3 ] || { echo "a ranged pin must exit 3, got $rc"; cat "$work/ranged.out"; exit 1; }
+grep -q 'PASS2-UNPINNED' "$work/ranged.out" || { echo "no PASS2-UNPINNED for a ranged pin"; cat "$work/ranged.out"; exit 1; }
+if [ -e "$work/ranged.log" ] && grep -q NETNS "$work/ranged.log"; then
+  echo "a ranged pin reached the namespace"; exit 1
+fi
+# A missing binary is refused, never replaced by go run.
+rc=0
+PASS2PINS="$work/absent" run nobin --expect=pass2 ZPKG_TRUSTED_KEYS=lan-1-1:RWx SOVEREIGN_NET_ALLOW=127.0.0.1:5111 \
+  LOCK="$work/pass2.lock.hcl" > "$work/nobin.out" 2>&1 || rc=$?
+[ "$rc" = 1 ] && grep -q 'PASS2PINS=' "$work/nobin.out" || { echo "a missing gate binary was not refused (rc $rc)"; cat "$work/nobin.out"; exit 1; }
 
 # 3: pass 1 keeps the host network; the allow-list is refused there.
 run pass1 --expect=pass1

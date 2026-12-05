@@ -19,6 +19,7 @@ const (
 	codeSeedRecipesUnread     = "SEED-RECIPES-UNREAD"
 	codeSeedLockOverrides     = "SEED-LOCK-OVERRIDES-RECIPES"
 	codePass2AmbientMissing   = "PASS2-AMBIENT-MISSING"
+	codePass2Unpinned         = "PASS2-UNPINNED"
 )
 
 // refusalCodes is every code inputcheck can emit, with a one-line meaning.
@@ -27,6 +28,17 @@ var refusalCodes = map[string]string{
 	codeSeedRecipesUnread:     "the toolchain set could not be read at overlay_ref",
 	codeSeedLockOverrides:     "a seed dispatch names a lock, which replaces recipes, so the list judged is not the list built",
 	codePass2AmbientMissing:   "a pass-2 dispatch's recipes omit one of the factory's ambient projects",
+	codePass2Unpinned:         "a pass 2 builds a project that has no exact pin in the lock (refused on the runner, before the chroot)",
+}
+
+// runnerCodes are the codes of refusalCodes that inputcheck never emits: they
+// are decided on the runner, from a file inputcheck cannot read, by the script
+// named here. Pass 2's lock is a path in the workspace, and what it pins is only
+// known once the workspace is checked out, so the refusal is
+// pass2pins/main.go's (run by builder/sovereign-build.sh), before the chroot or
+// the unshare.
+var runnerCodes = map[string]string{
+	codePass2Unpinned: "pass2pins/main.go",
 }
 
 // checkSeedLock refuses lock with bootstrap=seed: the build step lets the lock
