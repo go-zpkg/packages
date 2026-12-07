@@ -88,7 +88,7 @@ func TestTheFactorysEnvironmentKnobsSurviveSudo(t *testing.T) {
 		"FORCE", "NO_CLOSURE", "NO_PUBLISH", "REBUILD", "TEST_ONLY",
 		"KEEP_BUILD_TREES", "PIN_TO_DEPENDENTS",
 		"RECIPES", "LOCK", "VERSIONS", "COMPRESS",
-		"SOURCE_MIRROR", "ADVISORIES_DIR", "PLATFORM",
+		"SOURCE_MIRROR", "ADVISORIES_DIR", "PLATFORM", "OFFLINE",
 	} {
 		if !preserved[v] {
 			t.Errorf("`zpkb factory` reads %s from the environment and sudo does not preserve it — "+
