@@ -5,7 +5,7 @@ go 1.27.4
 require (
 	github.com/go-attest/sign v0.3.0
 	github.com/go-zpkg/artifact v0.107.0
-	github.com/go-zpkg/zpkb v0.137.0
+	github.com/go-zpkg/zpkb v0.140.0
 	github.com/hashicorp/hcl/v2 v2.25.0
 	github.com/spf13/cobra v1.10.2
 	golang.org/x/mod v0.41.0
@@ -27,6 +27,7 @@ require (
 	github.com/go-git/gcfg v1.5.1-0.20230307220236-3a3c6141e376 // indirect
 	github.com/go-git/go-billy/v5 v5.9.2 // indirect
 	github.com/go-git/go-git/v5 v5.19.3 // indirect
+	github.com/go-regexp/engine v0.3.2 // indirect
 	github.com/go-versions/semver v0.3.0 // indirect
 	github.com/golang/groupcache v0.0.0-20241129210726-2c02b8208cf8 // indirect
 	github.com/google/go-cmp v0.7.0 // indirect

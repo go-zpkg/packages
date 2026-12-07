@@ -96,6 +96,15 @@ holds this table equal to the codes inputcheck can emit):
 | `PASS2PINS-MISSING` | a second pass whose pins gate cannot run: `PASS2PINS` is unset or does not name an executable. Not emitted by inputcheck: `builder/sovereign-build.sh` exits 1 with `::error::PASS2PINS-MISSING: PASS2PINS=<value> is not an executable`, before the lock is copied in and before the chroot. Fix: build the gate first under the runner's own HOME, `go build -o <path> ./pass2pins`, and export that path as `PASS2PINS`, as `.github/workflows/build.yml` does (`bin/pass2pins`) before the sovereign step. There is no `go run` fallback, because the build step runs with `HOME=/root`, where Go cannot create its cache |
 <!-- /inputcheck-codes -->
 
+A second pass runs registry-only: `builder/sovereign-build.sh` exports
+`OFFLINE=1` once `pass2pins` has passed, so `zpkb factory` (v0.140.0 or later,
+go-zpkg/zpkb#601) never lists an upstream's versions and takes each exact pin's
+upstream tag from the lock (`zpkb lock` records it as `tag = "..."`). zpkb's own
+refusals, from `docs/refusal-codes.md`: `PASS2-PIN-WITHOUT-TAG` (an exact pin
+with no recorded tag), `OFFLINE-UNPINNED` (a project of the run, requested or
+from the closure, with no exact pin) and `LOCK-TAG-MISMATCH`. The committed
+`locks/seed-pass2.lock.hcl` is such a lock.
+
 A refusal made on the runner, inside the rootfs, after inputcheck has passed
 (`builder/dns-gate.sh`, run by `builder/sovereign-build.sh` before `zpkb factory`;
 a second pass has no DNS by design and skips it):
