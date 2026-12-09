@@ -105,6 +105,20 @@ with no recorded tag), `OFFLINE-UNPINNED` (a project of the run, requested or
 from the closure, with no exact pin) and `LOCK-TAG-MISMATCH`. The committed
 `locks/seed-pass2.lock.hcl` is such a lock.
 
+Pass 2 also gets its source tarballs without a network (the Nix fixed-output
+model: fetch on the host by expected hash, build without network). Before the
+network namespace, on the host, `builder/sovereign-build.sh` runs
+`zpkb sources --lock <lock> --out <dir> [--from $SOURCE_MIRROR]`, which fills
+`<dir>/sha256/<hex>` from the lock's `.sources` sidecar
+(`locks/seed-pass2.lock.hcl.sources`, written by `zpkb lock -sources`); `<dir>`
+is `$SOVEREIGN_SOURCE_DIR`, default `$RUNNER_TEMP/pass2-sources`. Inside the
+namespace the directory is bind-mounted read-only at `/sources` and the factory
+runs with `--offline --source-dir /sources`. Refusals of the script, both
+`::error::` and exit 1: `PASS2-SOURCES-MISSING` (no `.sources` sidecar beside
+the lock, or no `zpkb` on PATH) and `PASS2-SOURCES-REFUSED` (`zpkb sources`
+exited non-zero, e.g. SOURCE-DIGEST-MISMATCH). The factory itself refuses a
+source absent from the directory with OFFLINE-SOURCE-MISSING.
+
 A refusal made on the runner, inside the rootfs, after inputcheck has passed
 (`builder/dns-gate.sh`, run by `builder/sovereign-build.sh` before `zpkb factory`;
 a second pass has no DNS by design and skips it):

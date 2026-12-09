@@ -160,10 +160,38 @@ if [ -n "${ZPKG_TRUSTED_KEYS:-}" ] && [ -z "${TEST_ONLY:-}" ]; then
   # tag from the lock, and refuses a pin with no tag (PASS2-PIN-WITHOUT-TAG) or a
   # project with no exact pin (OFFLINE-UNPINNED) instead of reaching the network.
   export OFFLINE=1
+  # ⛔ SOURCES ARE FETCHED HERE, ON THE HOST, BEFORE THE NAMESPACE EXISTS (a
+  # fixed-output derivation's discipline, nix manual "outputHash": the fetch is
+  # the only step with a network and it is judged by an EXPECTED hash; the build
+  # that follows has none). `zpkb sources` reads <lock>.sources (url + sha256 per
+  # pin, written by `zpkb lock -sources`), fills DIR/sha256/<hex> and refuses a
+  # digest mismatch (SOURCE-DIGEST-MISMATCH). Inside the namespace only the
+  # registry is reachable, so a source the lock names and DIR lacks would die
+  # mid-build; the factory (--offline --source-dir) refuses it up front
+  # (OFFLINE-SOURCE-MISSING) and never downloads. zpkb >= v0.142.0.
+  # A lock with no sidecar is refused here, not found out hours in.
+  [ -n "$pins_lock" ] && [ -r "$pins_lock.sources" ] || {
+    echo "::error::PASS2-SOURCES-MISSING: no ${pins_lock:-<lock>}.sources beside the lock: regenerate it with 'zpkb lock -sources -o <lock>' (zpkb >= v0.142.0)"
+    exit 1
+  }
+  host_zpkb="$(command -v zpkb || true)"
+  [ -n "$host_zpkb" ] || { echo "::error::PASS2-SOURCES-MISSING: zpkb is not on the host PATH: a second pass fetches its sources with 'zpkb sources' before the namespace"; exit 1; }
+  source_dir="${SOVEREIGN_SOURCE_DIR:-${RUNNER_TEMP:-$PWD}/pass2-sources}"
+  mkdir -p "$source_dir"
+  source_dir="$(cd "$source_dir" && pwd)"
+  "$host_zpkb" sources --lock "$pins_lock" --out "$source_dir" ${SOURCE_MIRROR:+--from "$SOURCE_MIRROR"} || {
+    echo "::error::PASS2-SOURCES-REFUSED: zpkb sources could not fill $source_dir for $pins_lock; a second pass builds offline and would die on the first missing source"
+    exit 1
+  }
 fi
 if [ -n "${LOCK:-}" ]; then
   [ -r "$LOCK" ] || { echo "::error::no lock at $LOCK"; exit 1; }
   echo "sovereign build locked by $LOCK ($(grep -c '= { version' "$LOCK") pin(s))"
+  # The sidecar travels with the lock, at the path the factory derives from it.
+  if [ -n "${source_dir:-}" ]; then
+    $SUDO cp "$pins_lock.sources" "$root/lock.hcl.sources"
+    mkdir -p "$root/sources"
+  fi
   $SUDO cp "$LOCK" "$root/lock.hcl"
   LOCK=/lock.hcl
   export LOCK
@@ -252,7 +280,7 @@ PRESERVE=""
 $SUDO $PRESERVE \
   env -u SIGNING_KEY -u OCI_PASSWORD \
   unshare --mount --pid --fork $netflag "$(command -v bash)" -euxc '
-    r="$1"; pantry="$2"; overrides="$3"; overlay="$4"; advisories="$5"; seedfrom="$6"; seedledger="$7"; netallow="$8"; seedhost="$9"; shift 9
+    r="$1"; pantry="$2"; overrides="$3"; overlay="$4"; advisories="$5"; seedfrom="$6"; seedledger="$7"; netallow="$8"; seedhost="$9"; sourcedir="${10}"; shift 10
     if [ -n "$netallow" ]; then
       ip link set lo up
       i=0
@@ -290,6 +318,14 @@ $SUDO $PRESERVE \
       mount --bind "$advisories" "$r/advisories"
       ad=(--advisories /advisories)
     fi
+    # A second pass: the sources the HOST fetched (zpkb sources), read-only, and
+    # the factory told never to download. --offline is also OFFLINE=1 above.
+    so=()
+    if [ -n "$sourcedir" ]; then
+      mount --bind "$sourcedir" "$r/sources"
+      mount -o remount,ro,bind "$r/sources"
+      so=(--offline --source-dir /sources)
+    fi
     sd=(); sf=()
     if [ -n "$seedfrom" ]; then
       [ -e "$r$seedledger" ] || : > "$r$seedledger"
@@ -310,9 +346,9 @@ $SUDO $PRESERVE \
     exec chroot "$r" /usr/local/bin/zpkx "${sd[@]}" \
       +gnu.org/glibc +gnu.org/coreutils +gnu.org/make +llvm.org \
       -- /usr/local/bin/zpkb factory --stage-only "${sf[@]}" \
-           --recipe-dir /pantry --overrides /overrides --libc zpkx "${ov[@]}" "${ad[@]}" \
+           --recipe-dir /pantry --overrides /overrides --libc zpkx "${ov[@]}" "${ad[@]}" "${so[@]}" \
            --to "${PUBLISH_TO:?publishing requires an explicit destination}" --artifacts /dist "$@"
-  ' bash "$root" "$pantry" "$overrides" "$overlay" "$advisories" "$seed_from" "$seed_ledger" "$net_allow" "$seed_ledger_host" "$@" 2>&1 | tee "$log"
+  ' bash "$root" "$pantry" "$overrides" "$overlay" "$advisories" "$seed_from" "$seed_ledger" "$net_allow" "$seed_ledger_host" "${source_dir:-}" "$@" 2>&1 | tee "$log"
 
 # This script PUBLISHES NOTHING. It staged artifacts and a publish-plan.json under
 # $root/dist; the caller signs and pushes them in a LATER step that holds the
