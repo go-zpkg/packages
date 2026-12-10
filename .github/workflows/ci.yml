@@ -49,7 +49,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with: { go-version: '1.27.4' }
+        with: { go-version: '1.27.5' }
       # ⛔ NO `set -o pipefail` and no bare exit status: govulncheck exits
       # non-zero over findings it has decided are NOT called, and zero over
       # some it has, which is the whole reason vulngate exists. The emptiness
@@ -97,7 +97,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with: { go-version: '1.27.4' }
+        with: { go-version: '1.27.5' }
       - run: go vet ./...
       - name: gofmt
         run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
@@ -390,7 +390,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with: { go-version: '1.27.4' }
+        with: { go-version: '1.27.5' }
       - name: build ${{ matrix.goos }}/${{ matrix.goarch }} (CGO=0)
         env:
           GOOS: ${{ matrix.goos }}
@@ -427,7 +427,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with: { go-version: '1.27.4' }
+        with: { go-version: '1.27.5' }
       # Pinned: the judge's verdict should not change under this repository
       # without a commit. shellcheck comes with the runner image, and the gate
       # refuses rather than skipping if it ever stops doing so.
@@ -478,7 +478,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # The pass-2 pins gate is a Go program, built here and run as a binary.
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with: { go-version: '1.27.4' }
+        with: { go-version: '1.27.5' }
       - name: build the pass-2 pins gate
         run: CGO_ENABLED=0 go build -o "$RUNNER_TEMP/pass2pins" ./pass2pins
       - name: install socat and a static busybox
