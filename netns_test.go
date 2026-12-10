@@ -19,6 +19,7 @@ func TestASecondPassRunsInANetworkNamespaceWithOnlyItsRegistry(t *testing.T) {
 		`netallow="$8"; seedhost="$9"; sourcedir="${10}"; shift 10`,
 		`PASS2-SOURCES-MISSING`,
 		`PASS2-SOURCES-REFUSED`,
+		`SOURCE-LOCK-STALE`,
 		`--offline --source-dir /sources`,
 		`ip link set lo up`,
 		`UNIX-LISTEN:$root/nf/$i.sock`,

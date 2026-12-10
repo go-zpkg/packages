@@ -180,7 +180,7 @@ if [ -n "${ZPKG_TRUSTED_KEYS:-}" ] && [ -z "${TEST_ONLY:-}" ]; then
   mkdir -p "$source_dir"
   source_dir="$(cd "$source_dir" && pwd)"
   "$host_zpkb" sources --lock "$pins_lock" --out "$source_dir" ${SOURCE_MIRROR:+--from "$SOURCE_MIRROR"} || {
-    echo "::error::PASS2-SOURCES-REFUSED: zpkb sources could not fill $source_dir for $pins_lock; a second pass builds offline and would die on the first missing source"
+    echo "::error::PASS2-SOURCES-REFUSED: zpkb sources could not fill $source_dir for $pins_lock; a second pass builds offline and would die on the first missing source (zpkb's own code is printed above: SOURCE-DIGEST-MISMATCH, or SOURCE-LOCK-STALE when the lock was edited after its sidecar was written: regenerate both with 'zpkb lock -sources')"
     exit 1
   }
 fi
