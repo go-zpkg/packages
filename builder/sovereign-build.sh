@@ -168,10 +168,10 @@ if [ -n "${ZPKG_TRUSTED_KEYS:-}" ] && [ -z "${TEST_ONLY:-}" ]; then
   # digest mismatch (SOURCE-DIGEST-MISMATCH). Inside the namespace only the
   # registry is reachable, so a source the lock names and DIR lacks would die
   # mid-build; the factory (--offline --source-dir) refuses it up front
-  # (OFFLINE-SOURCE-MISSING) and never downloads. zpkb >= v0.142.0.
+  # (OFFLINE-SOURCE-MISSING) and never downloads. zpkb >= v0.142.1.
   # A lock with no sidecar is refused here, not found out hours in.
   [ -n "$pins_lock" ] && [ -r "$pins_lock.sources" ] || {
-    echo "::error::PASS2-SOURCES-MISSING: no ${pins_lock:-<lock>}.sources beside the lock: regenerate it with 'zpkb lock -sources -o <lock>' (zpkb >= v0.142.0)"
+    echo "::error::PASS2-SOURCES-MISSING: no ${pins_lock:-<lock>}.sources beside the lock: regenerate it with 'zpkb lock -sources -o <lock>' (zpkb >= v0.142.1)"
     exit 1
   }
   host_zpkb="$(command -v zpkb || true)"
