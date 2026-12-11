@@ -26,13 +26,13 @@
 # `zbk lock -runnable` pins what is published instead.
 
 lockfile_version = 1
-zpkb             = "v0.141.1-0.20261209142158-c2fddeac9a6d"
+zpkb             = "v0.142.0"
 platform         = "linux/x86-64"
-generated        = "2026-12-09T14:53:57Z"
+generated        = "2026-12-11T13:06:48Z"
 pantry           = "1879069619956097ab80525b9c27ad15f1f07229"
 overlay          = "ff7a8b2966e980894993dcefb54572ad77da2946"
 pinned           = "recipes"
-roots            = ["curl.se","freedesktop.org/pkg-config", "gnu.org/autoconf", "gnu.org/automake", "gnu.org/bash", "gnu.org/binutils", "gnu.org/bison", "gnu.org/coreutils", "gnu.org/diffutils", "gnu.org/findutils", "gnu.org/gawk", "gnu.org/gcc/libstdcxx", "gnu.org/glibc", "gnu.org/grep", "gnu.org/gzip", "gnu.org/help2man", "gnu.org/libtool", "gnu.org/m4", "gnu.org/make", "gnu.org/patch", "gnu.org/sed", "gnu.org/tar", "gnu.org/texinfo", "kernel.org/linux-headers", "llvm.org", "libcxx.llvm.org", "go.dev"]
+roots            = ["curl.se@=8.23.0", "freedesktop.org/pkg-config", "gnu.org/autoconf", "gnu.org/automake", "gnu.org/bash", "gnu.org/binutils", "gnu.org/bison", "gnu.org/coreutils", "gnu.org/diffutils", "gnu.org/findutils", "gnu.org/gawk", "gnu.org/gcc/libstdcxx", "gnu.org/glibc", "gnu.org/grep", "gnu.org/gzip", "gnu.org/help2man", "gnu.org/libtool", "gnu.org/m4", "gnu.org/make", "gnu.org/patch", "gnu.org/sed", "gnu.org/tar", "gnu.org/texinfo", "kernel.org/linux-headers", "llvm.org", "libcxx.llvm.org", "go.dev@=1.27.4"]
 
 locked = {
   "curl.se" = { version = "8.23.0", spec = "sha256:732a9efef17f813dbb29cf17a0b4d51a9e1f2fcd63dc71575824e246dbfbf863", tag = "curl-8_23_0" }
