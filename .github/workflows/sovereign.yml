@@ -201,7 +201,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with: { go-version: '1.27.4' }
+        with: { go-version: '1.27.5' }
 
       # A LAN registry belongs to one pool, and this job runs on $PLATFORM's:
       # an oci_to or dist_from of the other pool would build for an hour and
@@ -443,7 +443,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with: { go-version: '1.27.4' }
+        with: { go-version: '1.27.5' }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: sovereign-dist-${{ github.event.inputs.arch || 'x86-64' }}

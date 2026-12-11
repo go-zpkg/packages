@@ -1,6 +1,6 @@
 module github.com/go-zpkg/packages
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/go-attest/sign v0.3.0
