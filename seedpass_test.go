@@ -190,13 +190,13 @@ func TestBothSeedPassesHandTheFactoryRequireAmbient(t *testing.T) {
 func TestTheSovereignScriptCarriesTheSeedAsPositionalsAndRefusesHalfOfIt(t *testing.T) {
 	sh := readText(t, "builder/sovereign-build.sh")
 	for _, want := range []string{
-		`seedfrom="$6"; seedledger="$7"; netallow="$8"; seedhost="$9"; shift 9`,
+		`seedfrom="$6"; seedledger="$7"; netallow="$8"; seedhost="$9"; sourcedir="${10}"; shift 10`,
 		`mount -o remount,ro,bind "$r$seedledger"`,
 		`zpkx --seed-digest "$seedledger"`,
 		`sf=(--seed-ledger "$seedledger" --seed-ledger-sha256 "$seeddigest")`,
 		`exec chroot "$r" /usr/local/bin/zpkx "${sd[@]}"`,
 		`sd=(--seed-from "$seedfrom" --seed-ledger "$seedledger")`,
-		`"$seed_from" "$seed_ledger" "$net_allow" "$seed_ledger_host" "$@"`,
+		`"$seed_from" "$seed_ledger" "$net_allow" "$seed_ledger_host" "${source_dir:-}" "$@"`,
 		"SOVEREIGN_SEED_LEDGER is set and no seed is",
 		"the artifacts would not name what they were built with",
 	} {
