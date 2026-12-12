@@ -50,7 +50,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with: { go-version: '1.27.4' }
+        with: { go-version: '1.27.5' }
       - name: validate the destination
         env:
           IN_OCI_TO: ${{ github.event.inputs.oci_to }}
@@ -116,7 +116,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with: { go-version: '1.27.4' }
+        with: { go-version: '1.27.5' }
       - name: validate the destination
         env:
           IN_OCI_TO: ${{ github.event.inputs.oci_to }}
@@ -275,7 +275,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with: { go-version: '1.27.4' }
+        with: { go-version: '1.27.5' }
 
       # The same destination validation the build job ran, from the same input;
       # it settles PUBLISH_TO and SIGN_PROD. Here the key's presence IS read: a
