@@ -111,7 +111,17 @@ network namespace, on the host, `builder/sovereign-build.sh` runs
 `zpkb sources --lock <lock> --out <dir> [--from $SOURCE_MIRROR]`, which fills
 `<dir>/sha256/<hex>` from the lock's `.sources` sidecar
 (`locks/seed-pass2.lock.hcl.sources`, written by `zpkb lock -sources`); `<dir>`
-is `$SOVEREIGN_SOURCE_DIR`, default `$RUNNER_TEMP/pass2-sources`. Inside the
+is `$SOVEREIGN_SOURCE_DIR`, default `$RUNNER_TEMP/pass2-sources`.
+
+**Regenerating the lock.** Run
+`zpkb lock -sources -o locks/seed-pass2.lock.hcl -recipe-dir <pantry> -overlay <recipes checkout> -overrides overrides <roots…>`
+with the pantry commit and overlay commit the lock header names. `-overrides
+overrides` is REQUIRED: every build step of this repository passes
+`--overrides overrides`, an override changes a recipe's dependencies and so its
+spec hash, and a lock written without it pins a different spec for the
+affected projects (measured on go-zpkg/packages#587: `libcxx.llvm.org`
+6944e2ca became 9c6e2355). Such a lock is a different build, not a formatting
+difference, and nothing in the lock records that the flag was missing. Inside the
 namespace the directory is bind-mounted read-only at `/sources` and the factory
 runs with `--offline --source-dir /sources`. Refusals of the script, both
 `::error::` and exit 1: `PASS2-SOURCES-MISSING` (no `.sources` sidecar beside
