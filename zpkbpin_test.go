@@ -163,6 +163,38 @@ func TestEveryPinnedFactoryCanRecordABuildIdentity(t *testing.T) {
 	}
 }
 
+// wasip1.yml is the one lane that still installs zpkb through a BK variable
+// (`go install "$BK"`) instead of a side module, so resolveAllRefs does not see
+// it and it drifted to v0.130.1 unnoticed (go-zpkg/packages#585). It must name
+// exactly one pin, clear the floor, and agree with go.mod.
+func TestWasip1BKAgreesWithGoMod(t *testing.T) {
+	wf, err := os.ReadFile(filepath.Join(".github", "workflows", "wasip1.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	re := regexp.MustCompile(`(?m)^\s*BK:\s*github\.com/go-zpkg/zpkb/cmd/zpkb@(\S+)\s*$`)
+	m := re.FindAllStringSubmatch(string(wf), -1)
+	if len(m) != 1 {
+		t.Fatalf("wasip1.yml has %d `BK: github.com/go-zpkg/zpkb/cmd/zpkb@<version>` line(s), want exactly 1", len(m))
+	}
+	bk := m[0][1]
+	for _, p := range zpkbPinProblems(map[string]string{"wasip1.yml BK": bk}) {
+		t.Error(p)
+	}
+	gm, err := os.ReadFile("go.mod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gre := regexp.MustCompile(`(?m)^\s*github\.com/go-zpkg/zpkb\s+(\S+)\s*$`)
+	g := gre.FindStringSubmatch(string(gm))
+	if g == nil {
+		t.Fatal("go.mod does not require github.com/go-zpkg/zpkb")
+	}
+	if g[1] != bk {
+		t.Errorf("wasip1.yml BK is %s but go.mod requires zpkb %s: move them together", bk, g[1])
+	}
+}
+
 // Mutation proof in the new shape: a side module that requires a zpkb below the
 // floor, reached from a workflow line, is refused; one at the floor passes.
 func TestZpkbPinGateRefusesALaneBelowTheFloorInTheNewShape(t *testing.T) {

@@ -135,7 +135,7 @@ export PATH="$work/hostbin:$PATH"
 # 1: pass 2, one allowed endpoint.
 run pass2 --expect=pass2 ZPKG_TRUSTED_KEYS=lan-1-1:RWx SOVEREIGN_NET_ALLOW=127.0.0.1:5111 LOCK="$work/pass2.lock.hcl" \
   SOVEREIGN_SOURCE_DIR="$work/pass2-src"
-grep -q 'NETNS-OK pass2=1' "$work/pass2.log"
+grep -q 'NETNS-OK pass2=1' "$work/pass2.log" || { echo "pass 2 did not report NETNS-OK pass2=1 (a stub exit 32 means /sources lacked the file the host wrote):"; cat "$work/pass2.log"; exit 1; }
 # The host fetched with the lock it was given and into the directory it then
 # mounted (the factory stub saw that directory's file, read-only, at /sources).
 [ "$(cat "$work/hostzpkb.argv")" = "sources --lock $work/pass2.lock.hcl --out $work/pass2-src" ] || {
@@ -172,7 +172,7 @@ fi
 rc=0
 run nozpkb --expect=pass2 ZPKG_TRUSTED_KEYS=lan-1-1:RWx SOVEREIGN_NET_ALLOW=127.0.0.1:5111 \
   LOCK="$work/pass2.lock.hcl" SOVEREIGN_SOURCE_DIR="$work/nozpkb-src" PATH="$origpath" > "$work/nozpkb.out" 2>&1 || rc=$?
-[ "$rc" = 1 ] && grep -q 'PASS2-SOURCES-MISSING' "$work/nozpkb.out" || { echo "a missing host zpkb was not refused (rc $rc)"; cat "$work/nozpkb.out"; exit 1; }
+[ "$rc" = 1 ] && grep -q 'PASS2-SOURCES-MISSING: zpkb is not on the host PATH' "$work/nozpkb.out" || { echo "a missing host zpkb was not refused (rc $rc)"; cat "$work/nozpkb.out"; exit 1; }
 if [ -e "$work/nozpkb.log" ] && grep -q NETNS "$work/nozpkb.log"; then
   echo "a missing host zpkb reached the namespace"; exit 1
 fi
