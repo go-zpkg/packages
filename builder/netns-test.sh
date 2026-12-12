@@ -100,6 +100,19 @@ locked = {
   "lz4.org" = { version = "1.10.0", spec = "s", tag = "v1.10.0" }
 }
 LOCK_EOF
+# A pass 2 also fetches its sources on the host, before the namespace, with the
+# host's `zpkb sources --lock L --out DIR`, and refuses a lock with no sidecar
+# (PASS2-SOURCES-MISSING). The host zpkb here is a stub that fills nothing: this
+# test judges the namespace, not the fetch (zpkb's own tests judge that).
+printf 'format 2\n' > "$work/pass2.lock.hcl.sources"
+mkdir -p "$work/hostbin"
+cat > "$work/hostbin/zpkb" <<'EOF'
+#!/bin/sh
+[ "$1" = sources ] || { echo "stub host zpkb: unexpected $*" >&2; exit 2; }
+exit 0
+EOF
+chmod +x "$work/hostbin/zpkb"
+export PATH="$work/hostbin:$PATH"
 
 # 1: pass 2, one allowed endpoint.
 run pass2 --expect=pass2 ZPKG_TRUSTED_KEYS=lan-1-1:RWx SOVEREIGN_NET_ALLOW=127.0.0.1:5111 LOCK="$work/pass2.lock.hcl"
@@ -120,6 +133,7 @@ locked = {
   "lz4.org" = { version = "~1", spec = "s", tag = "v1" }
 }
 LOCK_EOF
+printf 'format 2\n' > "$work/ranged.lock.hcl.sources"
 rc=0
 run ranged --expect=pass2 ZPKG_TRUSTED_KEYS=lan-1-1:RWx SOVEREIGN_NET_ALLOW=127.0.0.1:5111 \
   LOCK="$work/ranged.lock.hcl" > "$work/ranged.out" 2>&1 || rc=$?
