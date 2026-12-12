@@ -646,6 +646,44 @@ edits   = [{ path = "dependencies[\"openssl.org\"]", set = "^3" }]
 	}
 }
 
+// A pin can live in a PLATFORM map, not only at the top level (pantry 4c8de1e
+// moved openssl.org into dependencies.darwin and dependencies.linux). The check
+// must compare those per-platform values too: an override that sets the wrong
+// map, or the wrong value, leaves the darwin pin at 1.1 while the top-level
+// keys agree (go-zpkg/packages#582, #583).
+func TestRunAgainstPantryComparesPerPlatformValues(t *testing.T) {
+	pantry, overlay := twoHalves(t)
+	writeFile(t, filepath.Join(pantry, "projects", "acme.org", "package.yml"),
+		"distributable:\n  url: https://acme.org/{{version}}.tar.gz\ndependencies:\n  darwin:\n    openssl.org: '1.1'\n  linux:\n    openssl.org: ^3\n")
+	writeFile(t, filepath.Join(overlay, "projects", "acme.org", "package.hcl"),
+		"distributable {\n  url = \"https://acme.org/{{version}}.tar.gz\"\n}\ndependencies = {\n  darwin = {\n    \"openssl.org\" = \"^3\"\n  }\n  linux = {\n    \"openssl.org\" = \"^3\"\n  }\n}\n")
+
+	override := func(path, value string) string {
+		ov := t.TempDir()
+		writeFile(t, filepath.Join(ov, "acme.hcl"), "project = \"acme.org\"\n"+
+			"why     = \"our registry carries no openssl 1.x\"\n"+
+			"edits   = [{ path = \""+strings.ReplaceAll(path, `"`, `\"`)+"\", set = \""+value+"\" }]\n")
+		return ov
+	}
+
+	var buf bytes.Buffer
+	if code := runAgainstPantry(pantry, overlay, override(`dependencies.darwin["openssl.org"]`, "^3"), &buf); code != 0 {
+		t.Fatalf("the darwin override must close the gap: code = %d\n%s", code, buf.String())
+	}
+	for name, ov := range map[string]string{
+		"a wrong darwin value":        override(`dependencies.darwin["openssl.org"]`, "1.1"),
+		"a top-level key, not darwin": override(`dependencies["openssl.org"]`, "^3"),
+	} {
+		buf.Reset()
+		if code := runAgainstPantry(pantry, overlay, ov, &buf); code != 1 {
+			t.Errorf("%s: code = %d, want 1\n%s", name, code, buf.String())
+		}
+		if !strings.Contains(buf.String(), "darwin") {
+			t.Errorf("%s: the report must name the darwin key:\n%s", name, buf.String())
+		}
+	}
+}
+
 // Every way reading the built recipe can fail.
 func TestRunAgainstPantryReportsABadOverrideDirectory(t *testing.T) {
 	pantry, overlay := twoHalves(t)
