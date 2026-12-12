@@ -1,5 +1,5 @@
 zpkb-sources 2
-lock 99a504faf88cc3ec6b7da3a0b1435763f14935c04c726e6f3a1005212d26f0e3
+lock dc2ce93ad1957b98a8e2851a9f85a6b4616ed87805b4137d30fe1b943e5510e4
 source curl.se 8dadd7d2536a314f982ad05a651b713f426bf7d02cc2c76cffb9796f2218e6c5 https://curl.se/download/curl-8.23.0.tar.xz
 source curl.se/ca-certs e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12 https://curl.se/ca/cacert-2026-12-03.pem
 source facebook.com/zstd 2ba599ae2a257976278e7e71e998433a387bfd18aa7b78678229fd5d84f5e9b8 https://github.com/facebook/zstd/releases/download/v1.6.0/zstd-1.6.0.tar.gz

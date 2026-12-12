@@ -589,7 +589,7 @@ jobs:
         run: |
           # Static for the same reason as pkgx: zpkb is installed into the rootfs.
           # A tag, like zpkx above; the version go.mod links.
-          CGO_ENABLED=0 go -C "${{ github.workspace }}/tools/zpkb-v0.142.1" install github.com/go-zpkg/zpkb/cmd/zpkb
+          CGO_ENABLED=0 go -C "${{ github.workspace }}/tools/zpkb-v0.142.5" install github.com/go-zpkg/zpkb/cmd/zpkb
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       - name: build the pass-2 pins gate
@@ -1972,7 +1972,7 @@ jobs:
         if: env.DECLARED_DIGEST != 'none'
         run: |
           # The version the build job installs; a tag, never a moving branch.
-          CGO_ENABLED=0 go -C "${{ github.workspace }}/tools/zpkb-v0.142.1" install github.com/go-zpkg/zpkb/cmd/zpkb
+          CGO_ENABLED=0 go -C "${{ github.workspace }}/tools/zpkb-v0.142.5" install github.com/go-zpkg/zpkb/cmd/zpkb
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       # `--to` is spelled here and must equal the plan's: the plan is input from
