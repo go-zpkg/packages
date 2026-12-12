@@ -1,5 +1,5 @@
 zpkb-sources 2
-lock 1c08e827b49bee0d4e7d2d2d830c5b56e54ee5480f96c999b1e7801c881b5cc0
+lock 12a3ecec1a871151dedf7a7e71b2347b6fdeb143bb0b6b8f65399ab1b80b514b
 source curl.se 8dadd7d2536a314f982ad05a651b713f426bf7d02cc2c76cffb9796f2218e6c5 https://curl.se/download/curl-8.23.0.tar.xz
 source curl.se/ca-certs e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12 https://curl.se/ca/cacert-2026-12-03.pem
 source facebook.com/zstd 2ba599ae2a257976278e7e71e998433a387bfd18aa7b78678229fd5d84f5e9b8 https://github.com/facebook/zstd/releases/download/v1.6.0/zstd-1.6.0.tar.gz
@@ -33,7 +33,7 @@ source gnu.org/sed b8e72182b2ec96a3574e2998c47b7aaa64cc20ce000d8e9ac313cc07cecf2
 source gnu.org/tar 4d62ff37342ec7aed748535323930c7cf94acf71c3591882b26a7ea50f3edc16 https://ftp.gnu.org/gnu/tar/tar-1.35.tar.xz
 source gnu.org/texinfo 51f74eb0f51cfa9873b85264dfdd5d46e8957ec95b88f0fb762f63d9e164c72e https://ftp.gnu.org/gnu/texinfo/texinfo-7.3.tar.xz
 source go.dev 9849f4e04ee35303714e34fbc3ac8ab44ea3e448a95aa182f91e3b9b79c710ec https://go.dev/dl/go1.26.11.linux-amd64.tar.gz
-source go.dev 73cfb8571aec0c01177687db87163d46aa20e9779672772891aa17654d9a6099 https://go.dev/dl/go1.27.4.src.tar.gz
+source go.dev 72b8bac669666b1a72706f0703babf8936f316183afd4cdc479adb2a59b34779 https://go.dev/dl/go1.27.5.src.tar.gz
 source invisible-island.net/ncurses 355b4cbbed880b0381a04c46617b7656e362585d52e9cf84a67e2009b749ff11 https://ftp.gnu.org/gnu/ncurses/ncurses-6.6.tar.gz
 source kernel.org/linux-headers d0f6b1d7324c937ccaeb5c4ca7084bfcf71db2edb3e2d3a31f0ad83a681809ab https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.2.15.tar.xz
 source libcxx.llvm.org dad1251bcc0b96000c6dc68097b571b7de9794cb77c30c0adbd35d297de6923c https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.7/llvm-project-23.1.7.src.tar.xz

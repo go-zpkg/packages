@@ -28,14 +28,14 @@
 lockfile_version = 1
 zpkb             = "v0.142.6"
 platform         = "linux/x86-64"
-generated        = "2026-12-12T22:35:11Z"
+generated        = "2026-12-12T23:21:30Z"
 pantry           = "1879069619956097ab80525b9c27ad15f1f07229"
-overlay          = "ff7a8b2966e980894993dcefb54572ad77da2946"
+overlay          = "edf8746802ce93e8af64b923a245384ff8c39d3a"
 pinned           = "recipes"
-roots            = ["curl.se@=8.23.0", "freedesktop.org/pkg-config", "gnu.org/autoconf", "gnu.org/automake", "gnu.org/bash", "gnu.org/binutils", "gnu.org/bison", "gnu.org/coreutils", "gnu.org/diffutils", "gnu.org/findutils", "gnu.org/gawk", "gnu.org/gcc/libstdcxx", "gnu.org/glibc", "gnu.org/grep", "gnu.org/gzip", "gnu.org/help2man", "gnu.org/libtool", "gnu.org/m4", "gnu.org/make", "gnu.org/patch", "gnu.org/sed", "gnu.org/tar", "gnu.org/texinfo", "kernel.org/linux-headers", "llvm.org", "libcxx.llvm.org", "go.dev@=1.27.4"]
+roots            = ["curl.se@=8.23.0", "freedesktop.org/pkg-config", "gnu.org/autoconf", "gnu.org/automake", "gnu.org/bash", "gnu.org/binutils", "gnu.org/bison", "gnu.org/coreutils", "gnu.org/diffutils", "gnu.org/findutils", "gnu.org/gawk", "gnu.org/gcc/libstdcxx", "gnu.org/glibc", "gnu.org/grep", "gnu.org/gzip", "gnu.org/help2man", "gnu.org/libtool", "gnu.org/m4", "gnu.org/make", "gnu.org/patch", "gnu.org/sed", "gnu.org/tar", "gnu.org/texinfo", "kernel.org/linux-headers", "llvm.org", "libcxx.llvm.org", "go.dev@=1.27.5"]
 
 locked = {
-  "curl.se" = { version = "8.23.0", spec = "sha256:732a9efef17f813dbb29cf17a0b4d51a9e1f2fcd63dc71575824e246dbfbf863", tag = "curl-8_23_0" }
+  "curl.se" = { version = "8.23.0", spec = "sha256:06d075dc08aaa2f286170ac3f40d4b9d48f3729fcbd6388a409ab833c5ef12b0", tag = "curl-8_23_0" }
   "curl.se/ca-certs" = { version = "2026.12.03", spec = "sha256:a41c349e41486593d55b8ba04a981d0fdf4f396d90ea62d9583812d18a037045", tag = "cacert-2026-12-03.pem" }
   "facebook.com/zstd" = { version = "1.6.0", spec = "sha256:30e2c2a4ee27bcee46f48977feaf6478544797e56abe404aa6e65544668723ca", tag = "v1.6.0" }
   "freedesktop.org/pkg-config" = { version = "0.29.2", spec = "sha256:63ee630c25f93283502609b924808ef99ba0379e524057fb4a4ad0aa0ddb393b", tag = "pkg-config-0.29.2.tar.gz" }
@@ -67,7 +67,7 @@ locked = {
   "gnu.org/sed" = { version = "4.10", spec = "sha256:797f7ebb6e069806877b32c2bbc52f6fc6b9efb74bb63f8f856e378c6d8f4a94", tag = "sed-4.10.tar.xz" }
   "gnu.org/tar" = { version = "1.35", spec = "sha256:6c52b666a19fc8fd0047bdba46df174eb3e78eea05bd537b29ab509ca09dc75a", tag = "tar-1.35.tar.xz" }
   "gnu.org/texinfo" = { version = "7.3", spec = "sha256:e409da54ff2c698380db72208f73382292af37856ad6a1675382e6f664c865fb", tag = "texinfo-7.3.tar.xz" }
-  "go.dev" = { version = "1.27.4", spec = "sha256:4708ed19839c1074fce1d3935ad12ab4972d9ef8078bacb987056cc92f1f2734", tag = "go1.27.4" }
+  "go.dev" = { version = "1.27.5", spec = "sha256:6f31680c4e624b2267465c9bf6d508059d170b8377502f67d6a3a97c05cd24ce", tag = "go1.27.5" }
   "invisible-island.net/ncurses" = { version = "6.6", spec = "sha256:2c7569c980362f94ff295e03d31bf51f1424d8cc338a1aa58e28f8d8e0308adf", tag = "ncurses-6.6.tar.gz" }
   "kernel.org/linux-headers" = { version = "7.2.15", spec = "sha256:4ee775a13fe85e55c1073a8eec5b6c8d60fce5e0f68ac13fa4bd155a942107df", tag = "linux-7.2.15.tar.xz" }
   "libcxx.llvm.org" = { version = "23.1.7", spec = "sha256:6944e2ca33224e0128eda3b294555b9bd2bc9b9343ce13eb07137a40b8ead1f9", tag = "llvmorg-23.1.7" }
