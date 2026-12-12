@@ -64,8 +64,9 @@ if [ "$pass2" = 1 ]; then
   # download and to read /sources, which holds what the HOST filled and cannot
   # be written from in here (the read-only remount).
   case " $* " in *" --offline --source-dir /sources "*) ;; *) echo "SOURCES-FAIL: no --offline --source-dir /sources in: $*"; exit 31 ;; esac
-  set -- /sources/sha256/*
-  [ -e "$1" ] || { echo "SOURCES-FAIL: /sources holds nothing the host filled"; exit 32; }
+  # Exactly the file the host stub wrote (sha256/0123abcd holding "stub"), not
+  # merely something: the mounted directory is the one the host filled.
+  [ "$(/bin/busybox cat /sources/sha256/0123abcd 2>/dev/null)" = stub ] || { echo "SOURCES-FAIL: /sources does not hold the file the host wrote"; exit 32; }
   if ( : > /sources/forged ) 2>/dev/null; then echo "SOURCES-FAIL: /sources is writable from inside"; exit 33; fi
 fi
 get() { /bin/busybox wget -T 3 -qO- "$1" 2>/dev/null; }
@@ -128,6 +129,7 @@ mkdir -p "\$5/sha256"
 echo stub > "\$5/sha256/0123abcd"
 EOF
 chmod +x "$work/hostbin/zpkb"
+origpath="$PATH"
 export PATH="$work/hostbin:$PATH"
 
 # 1: pass 2, one allowed endpoint.
@@ -159,6 +161,20 @@ rm -f "$work/hostzpkb.fail"
 [ "$rc" = 1 ] && grep -q 'PASS2-SOURCES-REFUSED' "$work/sourcesfail.out" || { echo "a failing zpkb sources was not refused (rc $rc)"; cat "$work/sourcesfail.out"; exit 1; }
 if [ -e "$work/sourcesfail.log" ] && grep -q NETNS "$work/sourcesfail.log"; then
   echo "a failed source fetch reached the namespace"; exit 1
+fi
+
+# 1d: no zpkb on the host's PATH is refused (PASS2-SOURCES-MISSING), and nothing ran.
+# The PATH is the original one, without the stub directory; a real zpkb there
+# would make this case meaningless, so that is an error of the test itself.
+if PATH="$origpath" command -v zpkb >/dev/null 2>&1; then
+  echo "a zpkb is on the host PATH outside the stub directory: case 1d cannot run"; exit 1
+fi
+rc=0
+run nozpkb --expect=pass2 ZPKG_TRUSTED_KEYS=lan-1-1:RWx SOVEREIGN_NET_ALLOW=127.0.0.1:5111 \
+  LOCK="$work/pass2.lock.hcl" SOVEREIGN_SOURCE_DIR="$work/nozpkb-src" PATH="$origpath" > "$work/nozpkb.out" 2>&1 || rc=$?
+[ "$rc" = 1 ] && grep -q 'PASS2-SOURCES-MISSING' "$work/nozpkb.out" || { echo "a missing host zpkb was not refused (rc $rc)"; cat "$work/nozpkb.out"; exit 1; }
+if [ -e "$work/nozpkb.log" ] && grep -q NETNS "$work/nozpkb.log"; then
+  echo "a missing host zpkb reached the namespace"; exit 1
 fi
 
 # 2: pass 2 with no allow-list is refused, and nothing ran.
