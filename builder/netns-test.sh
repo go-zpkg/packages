@@ -59,6 +59,15 @@ case " $* " in *" --seed-ledger-sha256 "*)
   echo "SEED-OK"
   ;;
 esac
+if [ "$pass2" = 1 ]; then
+  # What sovereign-build.sh hands a second pass: the factory told never to
+  # download and to read /sources, which holds what the HOST filled and cannot
+  # be written from in here (the read-only remount).
+  case " $* " in *" --offline --source-dir /sources "*) ;; *) echo "SOURCES-FAIL: no --offline --source-dir /sources in: $*"; exit 31 ;; esac
+  set -- /sources/sha256/*
+  [ -e "$1" ] || { echo "SOURCES-FAIL: /sources holds nothing the host filled"; exit 32; }
+  if ( : > /sources/forged ) 2>/dev/null; then echo "SOURCES-FAIL: /sources is writable from inside"; exit 33; fi
+fi
 get() { /bin/busybox wget -T 3 -qO- "$1" 2>/dev/null; }
 [ "$(get http://127.0.0.1:5111/probe)" = allowed ] || { echo "NETNS-FAIL: the allowed registry did not answer"; exit 11; }
 if [ "$pass2" = 1 ]; then
@@ -106,20 +115,54 @@ LOCK_EOF
 # test judges the namespace, not the fetch (zpkb's own tests judge that).
 printf 'format 2\n' > "$work/pass2.lock.hcl.sources"
 mkdir -p "$work/hostbin"
-cat > "$work/hostbin/zpkb" <<'EOF'
+# It records its argv, fails when $work/hostzpkb.fail exists (PASS2-SOURCES-REFUSED),
+# and otherwise fills DIR/sha256/<hex> as the real one does, so the namespace side
+# can prove that the directory the host filled is the one it mounts.
+cat > "$work/hostbin/zpkb" <<EOF
 #!/bin/sh
-[ "$1" = sources ] || { echo "stub host zpkb: unexpected $*" >&2; exit 2; }
-exit 0
+echo "\$*" >> "$work/hostzpkb.argv"
+[ "\$1" = sources ] || { echo "stub host zpkb: unexpected \$*" >&2; exit 2; }
+[ ! -e "$work/hostzpkb.fail" ] || { echo "SOURCE-DIGEST-MISMATCH (stub)" >&2; exit 1; }
+[ "\$2" = --lock ] && [ "\$4" = --out ] || { echo "stub host zpkb: want sources --lock L --out D, got \$*" >&2; exit 2; }
+mkdir -p "\$5/sha256"
+echo stub > "\$5/sha256/0123abcd"
 EOF
 chmod +x "$work/hostbin/zpkb"
 export PATH="$work/hostbin:$PATH"
 
 # 1: pass 2, one allowed endpoint.
-run pass2 --expect=pass2 ZPKG_TRUSTED_KEYS=lan-1-1:RWx SOVEREIGN_NET_ALLOW=127.0.0.1:5111 LOCK="$work/pass2.lock.hcl"
+run pass2 --expect=pass2 ZPKG_TRUSTED_KEYS=lan-1-1:RWx SOVEREIGN_NET_ALLOW=127.0.0.1:5111 LOCK="$work/pass2.lock.hcl" \
+  SOVEREIGN_SOURCE_DIR="$work/pass2-src"
 grep -q 'NETNS-OK pass2=1' "$work/pass2.log"
+# The host fetched with the lock it was given and into the directory it then
+# mounted (the factory stub saw that directory's file, read-only, at /sources).
+[ "$(cat "$work/hostzpkb.argv")" = "sources --lock $work/pass2.lock.hcl --out $work/pass2-src" ] || {
+  echo "the host zpkb was called as: $(cat "$work/hostzpkb.argv")"; exit 1; }
+
+# 1b: a lock with no sidecar is refused on the host, and nothing ran.
+cp "$work/pass2.lock.hcl" "$work/nosidecar.lock.hcl"
+rc=0
+run nosidecar --expect=pass2 ZPKG_TRUSTED_KEYS=lan-1-1:RWx SOVEREIGN_NET_ALLOW=127.0.0.1:5111 \
+  LOCK="$work/nosidecar.lock.hcl" SOVEREIGN_SOURCE_DIR="$work/nosidecar-src" > "$work/nosidecar.out" 2>&1 || rc=$?
+[ "$rc" = 1 ] && grep -q 'PASS2-SOURCES-MISSING' "$work/nosidecar.out" || { echo "a lock with no sidecar was not refused (rc $rc)"; cat "$work/nosidecar.out"; exit 1; }
+if [ -e "$work/nosidecar.log" ] && grep -q NETNS "$work/nosidecar.log"; then
+  echo "a lock with no sidecar reached the namespace"; exit 1
+fi
+
+# 1c: `zpkb sources` exiting non-zero (a digest mismatch, a stale sidecar) is
+# refused before the namespace, and nothing ran.
+: > "$work/hostzpkb.fail"
+rc=0
+run sourcesfail --expect=pass2 ZPKG_TRUSTED_KEYS=lan-1-1:RWx SOVEREIGN_NET_ALLOW=127.0.0.1:5111 \
+  LOCK="$work/pass2.lock.hcl" SOVEREIGN_SOURCE_DIR="$work/sourcesfail-src" > "$work/sourcesfail.out" 2>&1 || rc=$?
+rm -f "$work/hostzpkb.fail"
+[ "$rc" = 1 ] && grep -q 'PASS2-SOURCES-REFUSED' "$work/sourcesfail.out" || { echo "a failing zpkb sources was not refused (rc $rc)"; cat "$work/sourcesfail.out"; exit 1; }
+if [ -e "$work/sourcesfail.log" ] && grep -q NETNS "$work/sourcesfail.log"; then
+  echo "a failed source fetch reached the namespace"; exit 1
+fi
 
 # 2: pass 2 with no allow-list is refused, and nothing ran.
-if run refused --expect=pass2 ZPKG_TRUSTED_KEYS=lan-1-1:RWx LOCK="$work/pass2.lock.hcl"; then
+if run refused --expect=pass2 ZPKG_TRUSTED_KEYS=lan-1-1:RWx LOCK="$work/pass2.lock.hcl" SOVEREIGN_SOURCE_DIR="$work/refused-src"; then
   echo "pass 2 without SOVEREIGN_NET_ALLOW was accepted"; exit 1
 fi
 if [ -e "$work/refused.log" ] && grep -q NETNS "$work/refused.log"; then
