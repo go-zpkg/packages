@@ -1,6 +1,6 @@
 module github.com/go-zpkg/packages/tools/zpkb-v0.123.1
 
-go 1.27.4
+go 1.27.5
 
 tool github.com/go-zpkg/zpkb/cmd/zpkb
 

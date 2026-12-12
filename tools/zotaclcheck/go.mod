@@ -1,6 +1,6 @@
 module github.com/go-zpkg/packages/tools/zotaclcheck
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/regclient/regclient v0.11.7

@@ -1,6 +1,6 @@
 module github.com/go-zpkg/packages/tools/zpkx-v0.47.0
 
-go 1.27.4
+go 1.27.5
 
 tool github.com/go-zpkg/zpkx
 
