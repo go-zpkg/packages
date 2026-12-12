@@ -97,7 +97,7 @@ holds this table equal to the codes inputcheck can emit):
 <!-- /inputcheck-codes -->
 
 A second pass runs registry-only: `builder/sovereign-build.sh` exports
-`OFFLINE=1` once `pass2pins` has passed, so `zpkb factory` (v0.140.0 or later; v0.142.1 for the offline sources below,
+`OFFLINE=1` once `pass2pins` has passed, so `zpkb factory` (v0.140.0 or later; v0.142.5 for the offline sources below,
 go-zpkg/zpkb#601) never lists an upstream's versions and takes each exact pin's
 upstream tag from the lock (`zpkb lock` records it as `tag = "..."`). zpkb's own
 refusals, from `docs/refusal-codes.md`: `PASS2-PIN-WITHOUT-TAG` (an exact pin

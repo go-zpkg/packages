@@ -26,9 +26,9 @@
 # `zbk lock -runnable` pins what is published instead.
 
 lockfile_version = 1
-zpkb             = "v0.142.1"
+zpkb             = "v0.142.5"
 platform         = "linux/x86-64"
-generated        = "2026-12-11T13:44:12Z"
+generated        = "2026-12-12T11:42:20Z"
 pantry           = "1879069619956097ab80525b9c27ad15f1f07229"
 overlay          = "ff7a8b2966e980894993dcefb54572ad77da2946"
 pinned           = "recipes"

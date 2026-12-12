@@ -153,7 +153,7 @@ jobs:
         # all and say nothing. The pin and the variable move together or the
         # lane goes quietly wrong.
         run: |
-          CGO_ENABLED=0 go -C "${{ github.workspace }}/tools/zpkb-v0.142.1" install github.com/go-zpkg/zpkb/cmd/zpkb
+          CGO_ENABLED=0 go -C "${{ github.workspace }}/tools/zpkb-v0.142.5" install github.com/go-zpkg/zpkb/cmd/zpkb
           CGO_ENABLED=0 go -C "${{ github.workspace }}/tools/zpkx" install github.com/go-zpkg/zpkx
           CGO_ENABLED=0 go -C "${{ github.workspace }}/tools/zpkb" install github.com/go-zpkg/zpkm
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
