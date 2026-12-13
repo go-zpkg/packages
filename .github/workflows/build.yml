@@ -79,7 +79,7 @@ on:
         required: false
         default: ""
       oci_to:
-        description: "registry to PUBLISH to, `oci://host/repo`. REQUIRED (or seed_dist, or test_only): publishing requires an explicit destination, blank is refused and there is no default; go-pkgx is refused as one. A destination naming go-zpkg is signed ONLY with secrets.ZPKG_SIGNING_KEY and the run fails when that secret is empty; the old key never signs there. Not with seed_dist (go-zpkg/packages#440)."
+        description: "registry to PUBLISH to, `oci://host/repo`. REQUIRED (or seed_dist, or test_only): publishing requires an explicit destination, blank is refused and there is no default; go-pkgx is refused as one. On a LAN registry (the garm-ci or Incus zot) the repository MUST be under `seed-*`, e.g. `oci://http://157.136.251.172:5111/seed-pass1-YYYYMMDD`: anonymous users can create only there on the garm-ci zot, and never update; the gate applies that ACL to both LAN registries as a common rule (the Incus zot has no accessControl yet), so use a fresh namespace per run (inputcheck refuses LAN-NAMESPACE-DENIED, go-zpkg/packages#554). A destination naming go-zpkg is signed ONLY with secrets.ZPKG_SIGNING_KEY and the run fails when that secret is empty; the old key never signs there. Not with seed_dist (go-zpkg/packages#440)."
         required: false
         default: ""
       dist_from:

@@ -21,6 +21,7 @@ const (
 	codePass2AmbientMissing   = "PASS2-AMBIENT-MISSING"
 	codePass2Unpinned         = "PASS2-UNPINNED"
 	codePass2PinsMissing      = "PASS2PINS-MISSING"
+	codeLANNamespaceDenied    = "LAN-NAMESPACE-DENIED"
 )
 
 // refusalCodes is every code inputcheck can emit, with a one-line meaning.
@@ -31,6 +32,7 @@ var refusalCodes = map[string]string{
 	codePass2AmbientMissing:   "a pass-2 dispatch's recipes omit one of the factory's ambient projects",
 	codePass2Unpinned:         "a pass 2 builds a project that has no exact pin in the lock (refused on the runner, before the chroot)",
 	codePass2PinsMissing:      "the pass-2 pins gate binary (PASS2PINS) is unset or not executable, so the gate cannot run (refused on the runner, before the chroot)",
+	codeLANNamespaceDenied:    "a LAN oci_to or seed_dist whose repository is not under the namespace the registry's ACL lets anonymous users create in",
 }
 
 // runnerCodes are the codes of refusalCodes that inputcheck never emits: they
