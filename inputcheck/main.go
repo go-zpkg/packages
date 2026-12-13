@@ -180,8 +180,11 @@ var schemeRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*://`)
 // before the host). Every message of this package that quotes a destination, a
 // registry or an endpoint passes it through here; the log of a refused dispatch
 // is public to whoever can read the run. Leading schemes are skipped (a doubled
-// `oci://http://` too), the authority ends at the first `/`, and everything up
-// to its last `@` is dropped. A string without userinfo is returned unchanged.
+// `oci://http://` too) and everything up to the last `@` is dropped, a `/` or a
+// `:` inside the password included (the userinfo is not delimited by the first
+// `/`: `user:pa/ss@host` is one userinfo). The only `@` that is not userinfo is
+// the one of a digest reference (`repo@sha256:<hex>` at the end), which is
+// skipped. A string without userinfo is returned unchanged.
 func redact(s string) string {
 	head, rest := "", s
 	for {
@@ -192,17 +195,19 @@ func redact(s string) string {
 		head += rest[:loc[1]]
 		rest = rest[loc[1]:]
 	}
-	auth, tail, found := strings.Cut(rest, "/")
-	at := strings.LastIndexByte(auth, '@')
+	at := strings.LastIndexByte(rest, '@')
+	for at >= 0 && digestRe.MatchString(rest[at+1:]) {
+		at = strings.LastIndexByte(rest[:at], '@')
+	}
 	if at < 0 {
 		return s
 	}
-	out := head + "REDACTED@" + auth[at+1:]
-	if found {
-		out += "/" + tail
-	}
-	return out
+	return head + "REDACTED@" + rest[at+1:]
 }
+
+// digestRe is the tail of a digest reference, what follows the `@` of
+// `repo@sha256:<hex>`.
+var digestRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:[0-9A-Fa-f]+$`)
 
 // Result is what the build job exports to its later steps.
 type Result struct {
@@ -635,14 +640,19 @@ func lanNamespaceAllowed(dest string) bool {
 // (`host.:5111` is the same machine), a bracketed `[::ffff:a.b.c.d]` is read as
 // the IPv4 address it wraps, and an IPv4 octet written with a leading zero is
 // refused when either reading, decimal or octal (inet_aton), is a LAN host,
-// because the dispatcher and the registry client may not agree on which. A
-// second scheme (`oci://http://http://host`) is refused: the client takes
+// because the dispatcher and the registry client may not agree on which. The
+// host is also read the way inet_aton(3) reads it (glibc; each part by its own
+// prefix: `0x` hex, a leading `0` octal, else decimal, and the short forms
+// a.b.c, a.b and a, whose last part fills the remaining bytes): a spelling
+// other than the canonical dotted decimal that reads as a LAN host is refused,
+// not judged, so `0235.136.251.172`, `0x9d.136.251.172` and `157.136.64428` are
+// refused while the same spellings of other hosts pass. `[::a.b.c.d]`, the
+// IPv4-compatible form, is read like `[::ffff:a.b.c.d]`. A second scheme (`oci://http://http://host`) is refused: the client takes
 // another host out of it. A DNS name that merely RESOLVES to a LAN address is
 // out of scope here: judging it needs a resolver, and the answer may change
 // between dispatch and push. The zot ACL is enforced server-side, so such a
 // destination still fails for want of write access; this gate exists to say so
-// at the dispatch rather than after the build. Non-dotted IPv4 spellings (a
-// 32-bit integer, hex) are no host of the table and fall under the same note.
+// at the dispatch rather than after the build.
 func lanHostMatch(dest string) (matched bool, bad string) {
 	rest, ok := strings.CutPrefix(dest, "oci://")
 	if !ok {
@@ -667,11 +677,15 @@ func lanHostMatch(dest string) (matched bool, bad string) {
 		if !closed || err != nil || (tail != "" && tail[0] != ':') {
 			return true, "has a bracketed host that is not an IP address followed by an optional port"
 		}
-		host, port = addr.Unmap().String(), strings.TrimPrefix(tail, ":")
+		addr = addr.Unmap()
+		if a16 := addr.As16(); addr.Is6() && [12]byte(a16[:12]) == [12]byte{} {
+			addr = netip.AddrFrom4([4]byte(a16[12:]))
+		}
+		host, port = addr.String(), strings.TrimPrefix(tail, ":")
 	}
 	host = strings.TrimRight(host, ".")
-	if zeroPaddedLAN(host) {
-		return true, "writes an IPv4 octet with a leading zero, which reads as decimal or octal depending on the client"
+	if ambiguousLAN(host) {
+		return true, "spells an IPv4 host other than in dotted decimal (a leading zero, hex, a short form), which reads differently by client"
 	}
 	for _, r := range lanRegistries {
 		h, p, _ := strings.Cut(r.hostPort, ":")
@@ -692,34 +706,59 @@ func lanHostMatch(dest string) (matched bool, bad string) {
 	return false, ""
 }
 
-// zeroPaddedLAN reports whether h is a dotted quad with a leading zero in an
-// octet whose decimal reading (`0157` is 157) or octal reading (`0157` is 111)
-// is the host of a lanRegistries entry. A quad without a leading zero is not
-// judged here: it is compared as it is.
-func zeroPaddedLAN(h string) bool {
-	// Any number of parts is read; only four can join into a table host, and a
-	// part that is not a number reads as itself, which no host of the table
-	// holds. An all-zero octet reads as empty: no host of the table has a zero
-	// octet, so it matches none.
-	zeros, octOK := false, true
-	var dec, oct []string
-	for _, p := range strings.Split(h, ".") {
-		zeros = zeros || (len(p) > 1 && p[0] == '0')
-		dec = append(dec, strings.TrimLeft(p, "0"))
-		o, err := strconv.ParseUint(p, 8, 8)
-		octOK = octOK && err == nil
-		oct = append(oct, strconv.FormatUint(o, 10))
+// ambiguousLAN reports whether h is a spelling, other than the canonical dotted
+// decimal, of the host of a lanRegistries entry: its reading by inet_aton(3)
+// (glibc; per part `0x` hex, a leading `0` octal, else decimal; a.b.c, a.b and
+// a are accepted and the last part fills the remaining bytes), or its reading
+// with the zeros of each part dropped (`0157` as 157). The canonical spelling
+// is not ambiguous and is compared as it is; a spelling of a host outside the
+// table is not judged.
+func ambiguousLAN(h string) bool {
+	pad := strings.Split(h, ".")
+	for i, p := range pad {
+		pad[i] = strings.TrimLeft(p, "0")
 	}
-	if !zeros {
-		return false
-	}
-	for _, r := range lanRegistries {
-		h, _, _ := strings.Cut(r.hostPort, ":")
-		if h == strings.Join(dec, ".") || (octOK && h == strings.Join(oct, ".")) {
-			return true
+	for _, c := range []string{inetAton(h), strings.Join(pad, ".")} {
+		for _, r := range lanRegistries {
+			if t, _, _ := strings.Cut(r.hostPort, ":"); c == t && c != h {
+				return true
+			}
 		}
 	}
 	return false
+}
+
+// inetAton returns the dotted decimal that glibc's inet_aton(3) reads h as, or
+// "" when it reads none (more than four parts, a part that is not a number, a
+// value that does not fit). "" is the host of no table entry.
+func inetAton(h string) string {
+	parts := strings.Split(h, ".")
+	if len(parts) > 4 {
+		return ""
+	}
+	var v uint64
+	for i, p := range parts {
+		base, digits := 10, p
+		if d, ok := strings.CutPrefix(p, "0x"); ok {
+			base, digits = 16, d
+		} else if len(p) > 1 && p[0] == '0' {
+			base, digits = 8, p[1:]
+		}
+		n, err := strconv.ParseUint(digits, base, 32)
+		if err != nil {
+			return ""
+		}
+		width := uint(8) // a part before the last is one byte; the last fills the rest
+		if i == len(parts)-1 {
+			width = 8 * uint(5-len(parts))
+		}
+		if n >= 1<<width {
+			return ""
+		}
+		v = v<<width | n
+	}
+	a := uint32(v)
+	return netip.AddrFrom4([4]byte{byte(a >> 24), byte(a >> 16), byte(a >> 8), byte(a)}).String()
 }
 
 // checkLANNamespace refuses a LAN destination that is written to (oci_to, and
