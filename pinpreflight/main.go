@@ -209,6 +209,11 @@ func standDown(getenv func(string) string) string {
 	return ""
 }
 
+// pinnedWord is a `project@=version` word, the grammar inputcheck admits in
+// `recipes` (the `=` is load-bearing: a bare version is a range). The two are
+// held together by inputcheck/testdata/recipe-entries.txt.
+var pinnedWord = regexp.MustCompile(`^[A-Za-z0-9._/+-]+@=[A-Za-z0-9][A-Za-z0-9._+-]*$`)
+
 // requested returns the projects the dispatch names (without any @constraint)
 // and the set among them that is NOT judged: one with its own `@constraint`
 // builds that version, not the newest. A blank `recipes` is the file's list.
@@ -235,6 +240,9 @@ func requested(recipes, file string) (names []string, constrained map[string]boo
 	constrained = map[string]bool{}
 	for _, w := range words {
 		name, _, has := strings.Cut(w, "@")
+		if has && !pinnedWord.MatchString(w) {
+			return nil, nil, fmt.Errorf("%q is not `project@=version`", w)
+		}
 		names = append(names, name)
 		if has {
 			constrained[name] = true

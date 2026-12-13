@@ -134,14 +134,17 @@ func distList(ociTo, distFrom string) string {
 }
 
 var (
-	registryRe   = regexp.MustCompile(`^oci://[A-Za-z0-9./:_@-]+$`)
-	seedRe       = regexp.MustCompile(`^oci://[A-Za-z0-9./:_@\[\]-]+$`)
-	mirrorRe     = regexp.MustCompile(`^(https?|oci)://[A-Za-z0-9./:_@-]+$`)
-	overlayRe    = regexp.MustCompile(`^[A-Za-z0-9._/-]+$`)
-	glibcRe      = regexp.MustCompile(`^[0-9]+(\.[0-9]+){0,3}$`)
-	versionsRe   = regexp.MustCompile(`^[A-Za-z0-9.^~=<>*,_+ -]{1,128}$`)
-	lockRe       = regexp.MustCompile(`^[A-Za-z0-9._/-]+$`)
-	recipeRe     = regexp.MustCompile(`^[A-Za-z0-9._/+-]+$`)
+	registryRe = regexp.MustCompile(`^oci://[A-Za-z0-9./:_@-]+$`)
+	seedRe     = regexp.MustCompile(`^oci://[A-Za-z0-9./:_@\[\]-]+$`)
+	mirrorRe   = regexp.MustCompile(`^(https?|oci)://[A-Za-z0-9./:_@-]+$`)
+	overlayRe  = regexp.MustCompile(`^[A-Za-z0-9._/-]+$`)
+	glibcRe    = regexp.MustCompile(`^[0-9]+(\.[0-9]+){0,3}$`)
+	versionsRe = regexp.MustCompile(`^[A-Za-z0-9.^~=<>*,_+ -]{1,128}$`)
+	lockRe     = regexp.MustCompile(`^[A-Za-z0-9._/-]+$`)
+	// A project, optionally pinned: `project@=version`. The `=` is load-bearing
+	// (a bare version is a RANGE), so `a@1` is refused. pinpreflight parses the
+	// same words; testdata/recipe-entries.txt is the table both tests read.
+	recipeRe     = regexp.MustCompile(`^[A-Za-z0-9._/+-]+(@=[A-Za-z0-9][A-Za-z0-9._+-]*)?$`)
 	digitsRe     = regexp.MustCompile(`^[0-9]{1,6}$`)
 	flagRe       = regexp.MustCompile(`^[A-Za-z0-9]{1,8}$`)
 	keyNameRe    = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
@@ -256,7 +259,7 @@ func Validate(in Inputs) (Result, error) {
 	}
 	for _, p := range strings.Fields(in.Recipes) {
 		if !recipeRe.MatchString(p) || strings.HasPrefix(p, "-") {
-			return r, badChars("recipes entry", p, "a project name (A-Za-z0-9._/+-)")
+			return r, badChars("recipes entry", p, "a project name (A-Za-z0-9._/+-), optionally pinned as project@=version")
 		}
 	}
 	for k, v := range in.Flags {
