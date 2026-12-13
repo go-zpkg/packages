@@ -141,10 +141,12 @@ var (
 	glibcRe    = regexp.MustCompile(`^[0-9]+(\.[0-9]+){0,3}$`)
 	versionsRe = regexp.MustCompile(`^[A-Za-z0-9.^~=<>*,_+ -]{1,128}$`)
 	lockRe     = regexp.MustCompile(`^[A-Za-z0-9._/-]+$`)
-	// A project, optionally pinned: `project@=version`. The `=` is load-bearing
-	// (a bare version is a RANGE), so `a@1` is refused. pinpreflight parses the
-	// same words; testdata/recipe-entries.txt is the table both tests read.
-	recipeRe     = regexp.MustCompile(`^[A-Za-z0-9._/+-]+(@=[A-Za-z0-9][A-Za-z0-9._+-]*)?$`)
+	// A project, optionally constrained: `project@=version` (a pin), `@~` or
+	// `@^` (a range), as seed/order.txt writes them. The operator is
+	// load-bearing (a bare version is ambiguous), so `a@1` is refused. The
+	// version uses the characters of versionsRe that make one word. pinpreflight
+	// parses the same words; testdata/recipe-entries.txt is the table both read.
+	recipeRe     = regexp.MustCompile(`^[A-Za-z0-9._/+-]+(@[=~^][A-Za-z0-9][A-Za-z0-9._+-]*)?$`)
 	digitsRe     = regexp.MustCompile(`^[0-9]{1,6}$`)
 	flagRe       = regexp.MustCompile(`^[A-Za-z0-9]{1,8}$`)
 	keyNameRe    = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)

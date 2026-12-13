@@ -6,6 +6,9 @@ import (
 	"testing"
 )
 
+// tableRows is the exact row count of inputcheck/testdata/recipe-entries.txt.
+const tableRows = 24
+
 // TestRecipeEntriesAgreeWithInputcheck reads the table inputcheck's test reads:
 // every word inputcheck admits is parsed here, and every word it refuses is
 // refused here too.
@@ -38,7 +41,7 @@ func TestRecipeEntriesAgreeWithInputcheck(t *testing.T) {
 			t.Fatalf("bad row %q", line)
 		}
 	}
-	if rows < 10 {
-		t.Fatalf("only %d rows read", rows)
+	if rows != tableRows {
+		t.Fatalf("%d rows read, the table has %d: truncated or edited without this count", rows, tableRows)
 	}
 }
