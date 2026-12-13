@@ -16,6 +16,8 @@ func TestLANNamespaceAllowedIsTheFirstSegmentAgainstTheGlob(t *testing.T) {
 		"oci://http://157.136.251.172:5111/seed/pass1":          false,
 		"oci://http://157.136.251.172:5111/seed":                false,
 		"oci://http://157.136.251.172:5111/seedy":               false,
+		"oci://http://157.136.251.172:5111/seed-":               false,
+		"oci://http://157.136.251.172:5111/seed-/a":             false,
 		"oci://http://157.136.251.172:5111/x/seed-a":            false,
 		"oci://http://10.46.81.1:5111/go-zpkg-packages":         false,
 		"oci://http://10.46.81.1:5111":                          false,
@@ -82,5 +84,53 @@ func TestTheNamespaceRuleDoesNotJudgeLoopbackHostedOrReads(t *testing.T) {
 	in.DistFrom = "oci://http://157.136.251.172:5111/seed/pass1"
 	if _, err := Validate(in); err != nil {
 		t.Errorf("a read-only dist_from outside seed-* was refused: %v", err)
+	}
+}
+
+// Any spelling of a LAN registry other than the canonical one used to skip every
+// LAN rule (isLANRegistry is an exact prefix match): each is refused now, and a
+// LAN-looking host that cannot be parsed is refused, never passed.
+func TestEverySpellingOfALANRegistryIsJudged(t *testing.T) {
+	for _, dest := range []string{
+		"oci://157.136.251.172:5111/x/packages",
+		"oci://https://157.136.251.172:5111/seed-a",
+		"oci://HTTP://157.136.251.172:5111/seed-a",
+		"oci://HtTpS://10.46.81.1:5111/seed-a",
+		"oci://http://157.136.251.172:05111/seed-a",
+		"oci://http://10.46.81.1:005111/seed-a",
+		"oci://http://157.136.251.172:5111/seed-",
+		"oci://http://157.136.251.172:5111",
+		"oci://http://157.136.251.172/seed-a",
+		"oci://http://157.136.251.172:/seed-a",
+		"oci://http://157.136.251.172:abc/seed-a",
+		"oci://http://157.136.251.172:+5111/seed-a",
+		"oci://http://157.136.251.172:99999/seed-a",
+		"oci://http://user@157.136.251.172:5111/seed-a",
+		"oci://http://user:s3cret@10.46.81.1:5111/seed-a",
+		"oci://user@157.136.251.172:5111/seed-a",
+	} {
+		err := checkLANNamespace("oci_to", dest)
+		if err == nil || codeOf(err) != codeLANNamespaceDenied {
+			t.Errorf("%s: err = %v, want %s", dest, err, codeLANNamespaceDenied)
+			continue
+		}
+		if strings.Contains(err.Error(), "s3cret") {
+			t.Errorf("%s: the refusal echoes the credential: %v", dest, err)
+		}
+	}
+	_, err := Validate(okTo("oci://157.136.251.172:5111/seed-a"))
+	if err == nil || codeOf(err) != codeLANNamespaceDenied {
+		t.Errorf("Validate: err = %v, want %s", err, codeLANNamespaceDenied)
+	}
+	for _, dest := range []string{
+		"oci://http://157.136.251.172:5112/x",
+		"oci://http://157.136.251.173:5111/x",
+		"oci://http://10.46.81.1x:5111/x",
+		"oci://http://user@ghcr.io/x",
+		"http://157.136.251.172:5111/x",
+	} {
+		if err := checkLANNamespace("oci_to", dest); err != nil {
+			t.Errorf("%s: %v", dest, err)
+		}
 	}
 }

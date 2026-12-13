@@ -382,9 +382,9 @@ for nothing else**:
 `sovereign=0`, `test_only` and a blank `max_versions`.
 
 A LAN `oci_to` (or `seed_dist`) must name a repository under `seed-*`, for
-example `oci://http://157.136.251.172:5111/seed-pass1-20261213`: both zots let
-anonymous users create only under `seed-*/**` (go-zpkg/packages#554), and a push
-anywhere else fails per package, after the build, with `basic credential not
+example `oci://http://157.136.251.172:5111/seed-pass1-20261213`: the garm-ci zot
+lets anonymous users create only under `seed-*/**` (go-zpkg/packages#554), and a
+push anywhere else fails per package, after the build, with `basic credential not
 found`. inputcheck refuses it at dispatch (`LAN-NAMESPACE-DENIED`). The ACL never
 grants `update`, so each run needs a fresh namespace. Loopback registries have no
 ACL and `dist_from` is read-only: neither is judged.

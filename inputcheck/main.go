@@ -214,7 +214,7 @@ func Validate(in Inputs) (Result, error) {
 			return r, badChars(f.name, f.v, "made of A-Za-z0-9./:_@-")
 		}
 		if !hasRepositoryPath(f.v) {
-			return r, fmt.Errorf("'%s' names a registry host and no repository (%s); spell it oci://host/repo, for example oci://http://157.136.251.172:5111/<org>/packages", f.v, f.name)
+			return r, fmt.Errorf("'%s' names a registry host and no repository (%s); spell it oci://host/repo, for example oci://http://157.136.251.172:5111/seed-<name>/packages (a LAN push destination must be under seed-*, #554)", f.v, f.name)
 		}
 	}
 	// go-pkgx is closed in both directions: nothing is published there, and no
@@ -561,38 +561,100 @@ var lanRegistries = []struct{ arch, hostPort string }{
 }
 
 // lanWriteGlob is the ONE place that says which top-level namespace of a
-// lanRegistries registry anonymous users may create in. Both zots grant
-// anonymous `read` on go-zpkg-packages/** and anonymous `read, create` on
-// seed-*/**, deny everything else, and never grant `update` or `delete`
-// (go-zpkg/packages#554; tools/zotaclcheck probes the same ACL live; zot
-// accessControl: https://zotregistry.dev). A push anywhere else fails per
-// package, after the whole build, with "basic credential not found". When the
-// ACL changes, edit this constant and tools/zotaclcheck, nothing else.
-// Because `update` is never granted, a re-run needs a fresh namespace.
+// lanRegistries registry anonymous users may create in. It is the ACL of the
+// garm-ci zot (157.136.251.172:5111, zot v2.1.23): anonymous `read` on
+// go-zpkg/packages/**, anonymous `read, create` on seed-*/**, everything else
+// denied, and `update` and `delete` never granted (go-zpkg/packages#554, comment
+// 7374212121; tools/zotaclcheck probes it live; zot accessControl:
+// https://zotregistry.dev). The Incus zot (10.46.81.1:5111) is NOT known to
+// have this ACL: #554 comment 7374212121 item 3 says its ACL was never reviewed
+// and comment 7392422458 records that it has NO accessControl at all (open,
+// HIGH). This gate applies the garm-ci ACL to BOTH hosts as a deliberate common
+// rule, the policy the Incus zot is to be brought to (#554), so a dispatch that
+// would break on either is refused. A push anywhere else fails per package,
+// after the whole build, with "basic credential not found". When the ACL
+// changes, edit this constant and tools/zotaclcheck, nothing else. Because
+// `update` is never granted, a re-run needs a fresh namespace.
 const lanWriteGlob = "seed-*"
 
-// lanNamespaceAllowed reports whether a LAN destination's repository lies under
-// lanWriteGlob. The glob is matched against the first path segment only, as in
-// zot, where `*` does not cross a `/`. The error of path.Match is only for a
-// malformed pattern, which the constant is not.
+// lanNamespaceAllowed reports whether a canonical LAN destination's repository
+// lies under lanWriteGlob/**. The glob is matched against the first path segment
+// only (`*` does not cross a `/`), and the segment must have something after
+// the literal prefix: zot matches repositories with doublestar, where
+// `seed-*/**` does not match `seed-` (no empty suffix). path.Match would accept
+// it, so the empty suffix is refused here. The error of path.Match is only for
+// a malformed pattern, which the constant is not.
 func lanNamespaceAllowed(dest string) bool {
 	_, repo, _ := strings.Cut(strings.TrimPrefix(dest, "oci://http://"), "/")
 	ns, _, _ := strings.Cut(repo, "/")
 	ok, _ := path.Match(lanWriteGlob, ns)
-	return ok
+	return ok && ns != strings.TrimSuffix(lanWriteGlob, "*")
+}
+
+// lanHostMatch reports whether dest, however it is spelled, names one of the
+// lanRegistries hosts on the registry's own port: `oci://` then an optional
+// http:// or https:// (any case), optional userinfo, the host (any case) and a
+// port compared as a number (`05111` is 5111). bad is non-empty when dest names
+// a LAN host but cannot be judged (userinfo, a missing or non-numeric port): a
+// destination that looks like a LAN host and cannot be parsed is refused, never
+// passed. bad never echoes dest, which may carry a secret.
+func lanHostMatch(dest string) (matched bool, bad string) {
+	rest, ok := strings.CutPrefix(dest, "oci://")
+	if !ok {
+		return false, ""
+	}
+	for _, s := range []string{"http://", "https://"} {
+		if strings.HasPrefix(strings.ToLower(rest), s) {
+			rest = rest[len(s):]
+			break
+		}
+	}
+	authority, _, _ := strings.Cut(rest, "/")
+	userinfo := strings.Contains(authority, "@")
+	authority = authority[strings.LastIndexByte(authority, '@')+1:]
+	host, port, _ := strings.Cut(strings.ToLower(authority), ":")
+	for _, r := range lanRegistries {
+		h, p, _ := strings.Cut(r.hostPort, ":")
+		if host != h {
+			continue
+		}
+		if userinfo {
+			return true, "carries user@ credentials in the URL, which is refused for a LAN registry (secrets never go in a URL)"
+		}
+		n, err := strconv.ParseUint(port, 10, 16)
+		if err != nil {
+			return true, "names a LAN registry host with a port that is not a number"
+		}
+		if want, _ := strconv.ParseUint(p, 10, 16); n == want {
+			return true, ""
+		}
+	}
+	return false, ""
 }
 
 // checkLANNamespace refuses a LAN destination that is written to (oci_to, and
 // seed_dist, which a seed run reads AND publishes) when anonymous users cannot
-// create in its namespace. Loopback and hosted destinations have no such ACL
-// and are not judged; dist_from is read-only and is not judged either.
+// create in its namespace, or when it names a LAN registry in any spelling but
+// the canonical oci://http://host:port/repo (another spelling would skip every
+// LAN rule). Loopback and hosted destinations have no such ACL and are not
+// judged; dist_from is read-only and is not judged either.
 func checkLANNamespace(field, dest string) error {
-	if !isLANRegistry(dest) || lanNamespaceAllowed(dest) {
+	matched, bad := lanHostMatch(dest)
+	if !matched {
+		return nil
+	}
+	if bad != "" {
+		return refusal{codeLANNamespaceDenied, fmt.Sprintf("%s %s", field, bad)}
+	}
+	if !isLANRegistry(dest) {
+		return refusal{codeLANNamespaceDenied, fmt.Sprintf("%s '%s' names a LAN registry in a spelling the LAN rules do not recognise: write it exactly oci://http://host:port/seed-<name>/<repo>, lowercase, no user@, no leading zero in the port", field, dest)}
+	}
+	if lanNamespaceAllowed(dest) {
 		return nil
 	}
 	hostPort, repo, _ := strings.Cut(strings.TrimPrefix(dest, "oci://http://"), "/")
 	example := "oci://http://" + hostPort + "/" + strings.TrimSuffix(lanWriteGlob, "*") + strings.ReplaceAll(strings.Trim(strings.TrimPrefix(repo, "seed/"), "/"), "/", "-")
-	return refusal{codeLANNamespaceDenied, fmt.Sprintf("%s '%s' is on a LAN registry whose ACL lets anonymous users create only under '%s/**': a push elsewhere fails per package, after the build, with 'basic credential not found' (go-zpkg/packages#554). The ACL never grants update, so use a fresh namespace per run, for example %s-YYYYMMDD", field, dest, lanWriteGlob, example)}
+	return refusal{codeLANNamespaceDenied, fmt.Sprintf("%s '%s' is on a LAN registry whose ACL lets anonymous users create only under '%s/**' (the garm-ci zot's ACL, applied to both LAN registries as a common rule): a push elsewhere fails per package, after the build, with 'basic credential not found' (go-zpkg/packages#554). The ACL never grants update, so use a fresh namespace per run, for example %s-YYYYMMDD", field, dest, lanWriteGlob, example)}
 }
 
 // LANRegistry returns the host:port of the registry reachable from runners of
