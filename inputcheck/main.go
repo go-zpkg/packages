@@ -697,22 +697,18 @@ func lanHostMatch(dest string) (matched bool, bad string) {
 // is the host of a lanRegistries entry. A quad without a leading zero is not
 // judged here: it is compared as it is.
 func zeroPaddedLAN(h string) bool {
-	parts := strings.Split(h, ".")
-	if len(parts) != 4 {
-		return false
-	}
+	// Any number of parts is read; only four can join into a table host, and a
+	// part that is not a number reads as itself, which no host of the table
+	// holds. An all-zero octet reads as empty: no host of the table has a zero
+	// octet, so it matches none.
 	zeros, octOK := false, true
-	dec, oct := make([]string, 4), make([]string, 4)
-	for i, p := range parts {
-		n, err := strconv.ParseUint(p, 10, 8)
-		if err != nil {
-			return false
-		}
+	var dec, oct []string
+	for _, p := range strings.Split(h, ".") {
 		zeros = zeros || (len(p) > 1 && p[0] == '0')
-		dec[i] = strconv.FormatUint(n, 10)
+		dec = append(dec, strings.TrimLeft(p, "0"))
 		o, err := strconv.ParseUint(p, 8, 8)
 		octOK = octOK && err == nil
-		oct[i] = strconv.FormatUint(o, 10)
+		oct = append(oct, strconv.FormatUint(o, 10))
 	}
 	if !zeros {
 		return false
