@@ -19,6 +19,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"path"
 	"regexp"
 	"strconv"
 	"strings"
@@ -376,6 +377,11 @@ func Validate(in Inputs) (Result, error) {
 	if err := checkLANPlatforms(in); err != nil {
 		return r, err
 	}
+	for _, f := range []struct{ name, v string }{{"oci_to", in.OCITo}, {"seed_dist", in.SeedDist}} {
+		if err := checkLANNamespace(f.name, f.v); err != nil {
+			return r, err
+		}
+	}
 	if prod {
 		if !in.HaveZpkgKey && !in.NoKeyCheck {
 			return r, fmt.Errorf("publishing to %s needs secrets.ZPKG_SIGNING_KEY, which is empty. The old ARTIFACT_SIGNING_KEY never signs go-zpkg artifacts", r.Effective)
@@ -552,6 +558,41 @@ func hasRepositoryPath(dest string) bool {
 var lanRegistries = []struct{ arch, hostPort string }{
 	{"x86-64", "157.136.251.172:5111"},
 	{"aarch64", "10.46.81.1:5111"},
+}
+
+// lanWriteGlob is the ONE place that says which top-level namespace of a
+// lanRegistries registry anonymous users may create in. Both zots grant
+// anonymous `read` on go-zpkg-packages/** and anonymous `read, create` on
+// seed-*/**, deny everything else, and never grant `update` or `delete`
+// (go-zpkg/packages#554; tools/zotaclcheck probes the same ACL live; zot
+// accessControl: https://zotregistry.dev). A push anywhere else fails per
+// package, after the whole build, with "basic credential not found". When the
+// ACL changes, edit this constant and tools/zotaclcheck, nothing else.
+// Because `update` is never granted, a re-run needs a fresh namespace.
+const lanWriteGlob = "seed-*"
+
+// lanNamespaceAllowed reports whether a LAN destination's repository lies under
+// lanWriteGlob. The glob is matched against the first path segment only, as in
+// zot, where `*` does not cross a `/`. The error of path.Match is only for a
+// malformed pattern, which the constant is not.
+func lanNamespaceAllowed(dest string) bool {
+	_, repo, _ := strings.Cut(strings.TrimPrefix(dest, "oci://http://"), "/")
+	ns, _, _ := strings.Cut(repo, "/")
+	ok, _ := path.Match(lanWriteGlob, ns)
+	return ok
+}
+
+// checkLANNamespace refuses a LAN destination that is written to (oci_to, and
+// seed_dist, which a seed run reads AND publishes) when anonymous users cannot
+// create in its namespace. Loopback and hosted destinations have no such ACL
+// and are not judged; dist_from is read-only and is not judged either.
+func checkLANNamespace(field, dest string) error {
+	if !isLANRegistry(dest) || lanNamespaceAllowed(dest) {
+		return nil
+	}
+	hostPort, repo, _ := strings.Cut(strings.TrimPrefix(dest, "oci://http://"), "/")
+	example := "oci://http://" + hostPort + "/" + strings.TrimSuffix(lanWriteGlob, "*") + strings.ReplaceAll(strings.Trim(strings.TrimPrefix(repo, "seed/"), "/"), "/", "-")
+	return refusal{codeLANNamespaceDenied, fmt.Sprintf("%s '%s' is on a LAN registry whose ACL lets anonymous users create only under '%s/**': a push elsewhere fails per package, after the build, with 'basic credential not found' (go-zpkg/packages#554). The ACL never grants update, so use a fresh namespace per run, for example %s-YYYYMMDD", field, dest, lanWriteGlob, example)}
 }
 
 // LANRegistry returns the host:port of the registry reachable from runners of

@@ -216,6 +216,8 @@ func TestEmittedRefusalCodesEqualDocumentedCodes(t *testing.T) {
 	reached[codeOf(err)] = true
 	_, err = Validate(pass2In("gnu.org/make"))
 	reached[codeOf(err)] = true
+	_, err = Validate(okTo("oci://http://157.136.251.172:5111/seed/pass1"))
+	reached[codeOf(err)] = true
 	for c, script := range runnerCodes {
 		// Decided on the runner: the script must spell the code it is named for.
 		src, err := os.ReadFile("../" + script)

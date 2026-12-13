@@ -81,7 +81,7 @@ func TestLANEndpointsAcceptBothRegistries(t *testing.T) {
 // A LAN destination must be the registry of the job's own platform: the pools
 // are not routed to each other (go-zpkg/packages#554, #557 review).
 func TestValidateRefusesLANRegistryOfAnotherPlatform(t *testing.T) {
-	const amd, arm = "oci://http://157.136.251.172:5111/seed/pass1", "oci://http://10.46.81.1:5111/seed/pass1"
+	const amd, arm = "oci://http://157.136.251.172:5111/seed-pass1", "oci://http://10.46.81.1:5111/seed-pass1"
 	for _, c := range []struct {
 		platform, dest string
 		refused        bool
@@ -108,7 +108,7 @@ func TestValidateRefusesLANRegistryOfAnotherPlatform(t *testing.T) {
 }
 
 func TestPlatformFlagReachesValidate(t *testing.T) {
-	t.Setenv("IN_OCI_TO", "oci://http://10.46.81.1:5111/seed/pass1")
+	t.Setenv("IN_OCI_TO", "oci://http://10.46.81.1:5111/seed-pass1")
 	t.Setenv("IN_DIST_FROM", defaultDist)
 	run := func(p string) error {
 		cmd := RootCmd()
@@ -129,7 +129,7 @@ func TestPlatformFlagReachesValidate(t *testing.T) {
 // the destination: a DIST_FROM or SEED_DIST of the other pool is as unreachable
 // (go-zpkg/packages#554 follow-ups).
 func TestValidateJudgesDistFromAndSeedDistAgainstThePlatform(t *testing.T) {
-	const amd, arm = "oci://http://157.136.251.172:5111/seed/pass1", "oci://http://10.46.81.1:5111/seed/pass1"
+	const amd, arm = "oci://http://157.136.251.172:5111/seed-pass1", "oci://http://10.46.81.1:5111/seed-pass1"
 	for _, c := range []struct {
 		platform, distFrom, seedDist string
 		field                        string // the refusal's field, "" = accepted
@@ -180,7 +180,7 @@ func TestPlatformsOf(t *testing.T) {
 // With arch blank the matrix runs both pools, so a LAN registry (one pool's
 // own) is refused up front instead of failing one leg an hour in.
 func TestBlankArchRefusesAnyLANRegistryUpFront(t *testing.T) {
-	const amd, arm = "oci://http://157.136.251.172:5111/seed/pass1", "oci://http://10.46.81.1:5111/seed/pass1"
+	const amd, arm = "oci://http://157.136.251.172:5111/seed-pass1", "oci://http://10.46.81.1:5111/seed-pass1"
 	for _, c := range []struct {
 		arch, dest string
 		refused    bool
@@ -217,7 +217,7 @@ func TestBlankArchRefusesAnyLANRegistryUpFront(t *testing.T) {
 }
 
 func TestArchFlagReachesValidate(t *testing.T) {
-	t.Setenv("IN_OCI_TO", "oci://http://10.46.81.1:5111/seed/pass1")
+	t.Setenv("IN_OCI_TO", "oci://http://10.46.81.1:5111/seed-pass1")
 	t.Setenv("IN_DIST_FROM", defaultDist)
 	run := func(args ...string) error {
 		cmd := RootCmd()
@@ -262,7 +262,7 @@ func TestArchIsBlankOrOneKnownArchitecture(t *testing.T) {
 
 // runner=github puts every leg on a hosted runner: no LAN registry is reachable.
 func TestGithubRunnerRefusesEveryLANRegistry(t *testing.T) {
-	const amd, arm = "oci://http://157.136.251.172:5111/seed/p", "oci://http://10.46.81.1:5111/seed/p"
+	const amd, arm = "oci://http://157.136.251.172:5111/seed-p", "oci://http://10.46.81.1:5111/seed-p"
 	for _, c := range []struct {
 		runner, oci, from, seed string
 		field                   string
@@ -289,7 +289,7 @@ func TestGithubRunnerRefusesEveryLANRegistry(t *testing.T) {
 }
 
 func TestRunnerReachesValidateFromTheEnvironment(t *testing.T) {
-	t.Setenv("IN_OCI_TO", "oci://http://10.46.81.1:5111/seed/pass1")
+	t.Setenv("IN_OCI_TO", "oci://http://10.46.81.1:5111/seed-pass1")
 	t.Setenv("IN_DIST_FROM", defaultDist)
 	t.Setenv("IN_RUNNER", "github")
 	cmd := RootCmd()

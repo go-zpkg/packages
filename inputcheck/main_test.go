@@ -79,7 +79,7 @@ func TestARegistryWithoutARepositoryIsRefused(t *testing.T) {
 		refused(t, "dist_from "+dest, in, want)
 	}
 	for _, dest := range []string{
-		"oci://http://157.136.251.172:5111/s6clevis-lan/packages",
+		"oci://http://157.136.251.172:5111/seed-s6clevis-lan/packages",
 		"oci://127.0.0.1:5000/seed",
 	} {
 		if _, err := Validate(okTo(dest)); err != nil {
@@ -115,7 +115,7 @@ func TestGoPkgxIsRefusedAsADestination(t *testing.T) {
 }
 
 func TestDependenciesAreReadFromTheStagingRegistryThenGoZpkg(t *testing.T) {
-	const stage = "oci://http://157.136.251.172:5111/s6clevis-lan/packages"
+	const stage = "oci://http://157.136.251.172:5111/seed-s6clevis-lan/packages"
 	const zpkg = "oci://ghcr.io/go-zpkg/packages"
 	if defaultDist != zpkg {
 		t.Fatalf("defaultDist = %q", defaultDist)

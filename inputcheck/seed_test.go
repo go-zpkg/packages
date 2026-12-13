@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-const lanDest = "oci://http://157.136.251.172:5111/seed/pass1"
+const lanDest = "oci://http://157.136.251.172:5111/seed-pass1"
 
 func seedIn() Inputs {
 	in := okTo(lanDest)
@@ -278,7 +278,7 @@ func TestAnExtraKeyMustNameTheEarlierRunThatMintedIt(t *testing.T) {
 	refused(t, "localhost", local, "LAN or loopback registry")
 	// A registry named twice is one endpoint.
 	twice := in
-	twice.OCITo = "oci://http://157.136.251.172:5111/stage"
+	twice.OCITo = "oci://http://157.136.251.172:5111/seed-stage"
 	if r, err := Validate(twice); err != nil || netAllow(r) != "157.136.251.172:5111" {
 		t.Errorf("one registry twice: NET_ALLOW = %q, err = %v, want it once", netAllow(r), err)
 	}

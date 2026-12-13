@@ -381,6 +381,14 @@ for nothing else**:
 `bootstrap=seed` is refused with a hosted `oci_to`, `mirror_from`, `seed_dist`,
 `sovereign=0`, `test_only` and a blank `max_versions`.
 
+A LAN `oci_to` (or `seed_dist`) must name a repository under `seed-*`, for
+example `oci://http://157.136.251.172:5111/seed-pass1-20261213`: both zots let
+anonymous users create only under `seed-*/**` (go-zpkg/packages#554), and a push
+anywhere else fails per package, after the build, with `basic credential not
+found`. inputcheck refuses it at dispatch (`LAN-NAMESPACE-DENIED`). The ACL never
+grants `update`, so each run needs a fresh namespace. Loopback registries have no
+ACL and `dist_from` is read-only: neither is judged.
+
 `extra_trusted_keys` is accepted only with a pass-1 ledger entry and a
 sovereign pass (`sovereign` not `0`): a key without either would be trusted
 while the seeded-origin check and the network namespace are skipped. It is
