@@ -261,7 +261,7 @@ func Validate(in Inputs) (Result, error) {
 	}
 	for _, p := range strings.Fields(in.Recipes) {
 		if !recipeRe.MatchString(p) || strings.HasPrefix(p, "-") {
-			return r, badChars("recipes entry", p, "a project name (A-Za-z0-9._/+-), optionally pinned as project@=version")
+			return r, badChars("recipes entry", p, "a project name (A-Za-z0-9._/+-), optionally constrained as project@=version, project@~version or project@^version")
 		}
 	}
 	for k, v := range in.Flags {

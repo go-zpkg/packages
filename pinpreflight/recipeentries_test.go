@@ -7,7 +7,7 @@ import (
 )
 
 // tableRows is the exact row count of inputcheck/testdata/recipe-entries.txt.
-const tableRows = 24
+const tableRows = 30
 
 // TestRecipeEntriesAgreeWithInputcheck reads the table inputcheck's test reads:
 // every word inputcheck admits is parsed here, and every word it refuses is
