@@ -1,0 +1,19 @@
+# One `recipes` word per line: `ok <word>` is admitted, `no <word>` is refused.
+# Read by inputcheck and by pinpreflight, so the two grammars cannot drift.
+ok lz4.org
+ok gnu.org/gcc/libstdcxx
+ok curl.se@=8.23.0
+ok go.dev@=1.27.5
+ok tcl-lang.org@=9.0.4
+ok a+b@=1.0+build-2
+no a@=
+no @=1
+no a@1
+no a@~1
+no a@=1;rm
+no a@==1
+no a@=-1
+no a@=1@=2
+no a;b
+no $(x)
+no -x
