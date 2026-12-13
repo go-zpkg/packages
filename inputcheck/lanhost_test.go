@@ -64,6 +64,21 @@ func TestMoreSpellingsOfALANRegistryAreJudged(t *testing.T) {
 // What is not a LAN registry stays unjudged: another host, another port, the
 // IPv6 loopback, a zero-padded quad that is no LAN host in either reading, and
 // text that is not a dotted quad.
+// A part that is not a number reads as nothing, not as zero: with a table host
+// that holds a zero octet, `10.zz.0.1` must not read as it while `10.00.0.1`,
+// which does read as it, is ambiguous.
+func TestAPartThatIsNotANumberReadsAsNoHost(t *testing.T) {
+	saved := lanRegistries
+	t.Cleanup(func() { lanRegistries = saved })
+	lanRegistries = []struct{ arch, hostPort string }{{"x", "10.0.0.1:5111"}}
+	if !ambiguousLAN("10.00.0.1") {
+		t.Error("10.00.0.1 reads as the table host and is not ambiguous")
+	}
+	if ambiguousLAN("10.zz.0.1") {
+		t.Error("10.zz.0.1 does not read as any host and is judged ambiguous")
+	}
+}
+
 func TestSpellingsOfOtherHostsAreNotJudgedAsLAN(t *testing.T) {
 	for _, dest := range []string{
 		"oci://[::1]:5111/x",
@@ -79,6 +94,11 @@ func TestSpellingsOfOtherHostsAreNotJudgedAsLAN(t *testing.T) {
 		"oci://http://256.1.1.1:5111/x",
 		"oci://http://1.2.99999:5111/x",
 		"oci://http://1.256.3.4:5111/x",
+		// inet_aton refuses a fifth part and a last part wider than its room,
+		// which would otherwise carry into the previous byte.
+		"oci://http://157.136.251.172.0:5111/x",
+		"oci://http://157.136.250.428:5111/x",
+		"oci://http://156.25754540:5111/x",
 		"oci://http://[::127.0.0.1]:5000/x",
 		"oci://http://[2001:db8::157.136.251.172]:5111/x",
 		"oci://http://1.2.3.4:5111/x",
