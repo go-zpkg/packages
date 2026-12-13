@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
 	"os"
 	"path"
 	"regexp"
@@ -169,7 +170,38 @@ func noControl(field, v string) error {
 }
 
 func badChars(field, v, set string) error {
-	return fmt.Errorf("%s '%s' is not %s", field, v, set)
+	return fmt.Errorf("%s '%s' is not %s", field, redact(v), set)
+}
+
+var schemeRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*://`)
+
+// redact returns s with the userinfo of its authority replaced, so a refusal
+// that echoes a destination never echoes a secret typed into it (`user:token@`
+// before the host). Every message of this package that quotes a destination, a
+// registry or an endpoint passes it through here; the log of a refused dispatch
+// is public to whoever can read the run. Leading schemes are skipped (a doubled
+// `oci://http://` too), the authority ends at the first `/`, and everything up
+// to its last `@` is dropped. A string without userinfo is returned unchanged.
+func redact(s string) string {
+	head, rest := "", s
+	for {
+		loc := schemeRe.FindStringIndex(rest)
+		if loc == nil {
+			break
+		}
+		head += rest[:loc[1]]
+		rest = rest[loc[1]:]
+	}
+	auth, tail, found := strings.Cut(rest, "/")
+	at := strings.LastIndexByte(auth, '@')
+	if at < 0 {
+		return s
+	}
+	out := head + "REDACTED@" + auth[at+1:]
+	if found {
+		out += "/" + tail
+	}
+	return out
 }
 
 // Result is what the build job exports to its later steps.
@@ -208,29 +240,29 @@ func Validate(in Inputs) (Result, error) {
 			continue
 		}
 		if !strings.HasPrefix(f.v, "oci://") {
-			return r, fmt.Errorf("'%s' is not an oci:// registry (%s)", f.v, f.name)
+			return r, fmt.Errorf("'%s' is not an oci:// registry (%s)", redact(f.v), f.name)
 		}
 		if !registryRe.MatchString(f.v) {
 			return r, badChars(f.name, f.v, "made of A-Za-z0-9./:_@-")
 		}
 		if !hasRepositoryPath(f.v) {
-			return r, fmt.Errorf("'%s' names a registry host and no repository (%s); spell it oci://host/repo, for example oci://http://157.136.251.172:5111/seed-<name>/packages (a LAN push destination must be under seed-*, #554)", f.v, f.name)
+			return r, fmt.Errorf("'%s' names a registry host and no repository (%s); spell it oci://host/repo, for example oci://http://157.136.251.172:5111/seed-<name>/packages (a LAN push destination must be under seed-*, #554)", redact(f.v), f.name)
 		}
 	}
 	// go-pkgx is closed in both directions: nothing is published there, and no
 	// dependency is resolved from it.
 	if looksGoPkgx(in.DistFrom) {
-		return r, fmt.Errorf("dist_from %s: go-pkgx is refused; we no longer publish there and dependencies resolve from go-zpkg (%s) and the run's own staging registry only", in.DistFrom, defaultDist)
+		return r, fmt.Errorf("dist_from %s: go-pkgx is refused; we no longer publish there and dependencies resolve from go-zpkg (%s) and the run's own staging registry only", redact(in.DistFrom), defaultDist)
 	}
 	if in.SeedDist != "" {
 		if !strings.HasPrefix(in.SeedDist, "oci://") {
-			return r, fmt.Errorf("'%s' is not an oci:// registry (seed_dist)", in.SeedDist)
+			return r, fmt.Errorf("'%s' is not an oci:// registry (seed_dist)", redact(in.SeedDist))
 		}
 		if !seedRe.MatchString(in.SeedDist) {
 			return r, badChars("seed_dist", in.SeedDist, "made of A-Za-z0-9./:_@[]-")
 		}
 		if !hasRepositoryPath(in.SeedDist) {
-			return r, fmt.Errorf("'%s' names a registry host and no repository (seed_dist); spell it oci://host/repo", in.SeedDist)
+			return r, fmt.Errorf("'%s' names a registry host and no repository (seed_dist); spell it oci://host/repo", redact(in.SeedDist))
 		}
 	}
 	if in.SourceMirror != "" && !registryRe.MatchString(in.SourceMirror) {
@@ -321,7 +353,7 @@ func Validate(in Inputs) (Result, error) {
 		return r, errors.New("publishing requires an explicit destination; set oci_to (blank is refused, there is no default)")
 	}
 	if looksGoPkgx(r.Effective) {
-		return r, fmt.Errorf("publishing requires an explicit destination; go-pkgx is refused as one, got %s", r.Effective)
+		return r, fmt.Errorf("publishing requires an explicit destination; go-pkgx is refused as one, got %s", redact(r.Effective))
 	}
 	// The production key signs ONE destination, spelled exactly. A
 	// destination that merely resembles it (another repository in the same
@@ -333,7 +365,7 @@ func Validate(in Inputs) (Result, error) {
 	// key (SIGN_PROD stays false) and is never a promotion target.
 	smoke := r.Effective == smokeDest
 	if looksGoZpkg(r.Effective) && !prod && !smoke {
-		return r, fmt.Errorf("a destination naming go-zpkg must be exactly %s (or %s), got %s", prodDest, smokeDest, r.Effective)
+		return r, fmt.Errorf("a destination naming go-zpkg must be exactly %s (or %s), got %s", prodDest, smokeDest, redact(r.Effective))
 	}
 	if smoke && (in.RequireOrigin != "" || in.MirrorFrom != "") {
 		return r, fmt.Errorf("%s is never a promotion target: require_origin and mirror_from are refused for it", smokeDest)
@@ -384,7 +416,7 @@ func Validate(in Inputs) (Result, error) {
 	}
 	if prod {
 		if !in.HaveZpkgKey && !in.NoKeyCheck {
-			return r, fmt.Errorf("publishing to %s needs secrets.ZPKG_SIGNING_KEY, which is empty. The old ARTIFACT_SIGNING_KEY never signs go-zpkg artifacts", r.Effective)
+			return r, fmt.Errorf("publishing to %s needs secrets.ZPKG_SIGNING_KEY, which is empty. The old ARTIFACT_SIGNING_KEY never signs go-zpkg artifacts", redact(r.Effective))
 		}
 		if in.ExtraKeys != "" {
 			return r, errors.New("extra_trusted_keys cannot be combined with a destination naming go-zpkg: a promotion into go-zpkg must not widen trust, it re-signs with ZPKG_SIGNING_KEY")
@@ -395,7 +427,7 @@ func Validate(in Inputs) (Result, error) {
 	// for the pass-1 run and must not be accepted by a build that publishes
 	// anywhere that is kept.
 	if in.ExtraKeys != "" && PublishLane(r.Effective) != "lan" {
-		return r, fmt.Errorf("extra_trusted_keys is accepted only with a LAN or loopback destination, got '%s': a key a dispatcher names must not widen trust for a build that publishes elsewhere", r.Effective)
+		return r, fmt.Errorf("extra_trusted_keys is accepted only with a LAN or loopback destination, got '%s': a key a dispatcher names must not widen trust for a build that publishes elsewhere", redact(r.Effective))
 	}
 	if err := checkPass1Labels(in.ExtraKeys, in.RunID); err != nil {
 		return r, err
@@ -512,7 +544,7 @@ func bootstrapHost(v string) string {
 // go, and it goes there signed with the run's own ephemeral key.
 func checkSeedPass(in Inputs, effective string) error {
 	if PublishLane(effective) != "lan" {
-		return fmt.Errorf("bootstrap=seed publishes only to the LAN or a loopback registry, got '%s': a seed-built artifact is never published to a hosted registry, and a promotion is made from a rebuild of our own outputs", effective)
+		return fmt.Errorf("bootstrap=seed publishes only to the LAN or a loopback registry, got '%s': a seed-built artifact is never published to a hosted registry, and a promotion is made from a rebuild of our own outputs", redact(effective))
 	}
 	switch {
 	case in.MirrorFrom != "":
@@ -598,6 +630,19 @@ func lanNamespaceAllowed(dest string) bool {
 // a LAN host but cannot be judged (userinfo, a missing or non-numeric port): a
 // destination that looks like a LAN host and cannot be parsed is refused, never
 // passed. bad never echoes dest, which may carry a secret.
+//
+// The host is canonicalised before the comparison: a trailing dot is dropped
+// (`host.:5111` is the same machine), a bracketed `[::ffff:a.b.c.d]` is read as
+// the IPv4 address it wraps, and an IPv4 octet written with a leading zero is
+// refused when either reading, decimal or octal (inet_aton), is a LAN host,
+// because the dispatcher and the registry client may not agree on which. A
+// second scheme (`oci://http://http://host`) is refused: the client takes
+// another host out of it. A DNS name that merely RESOLVES to a LAN address is
+// out of scope here: judging it needs a resolver, and the answer may change
+// between dispatch and push. The zot ACL is enforced server-side, so such a
+// destination still fails for want of write access; this gate exists to say so
+// at the dispatch rather than after the build. Non-dotted IPv4 spellings (a
+// 32-bit integer, hex) are no host of the table and fall under the same note.
 func lanHostMatch(dest string) (matched bool, bad string) {
 	rest, ok := strings.CutPrefix(dest, "oci://")
 	if !ok {
@@ -609,10 +654,25 @@ func lanHostMatch(dest string) (matched bool, bad string) {
 			break
 		}
 	}
+	if schemeRe.MatchString(rest) {
+		return true, "carries a second scheme (oci://http://http://...), which names another host to the registry client"
+	}
 	authority, _, _ := strings.Cut(rest, "/")
 	userinfo := strings.Contains(authority, "@")
-	authority = authority[strings.LastIndexByte(authority, '@')+1:]
-	host, port, _ := strings.Cut(strings.ToLower(authority), ":")
+	authority = strings.ToLower(authority[strings.LastIndexByte(authority, '@')+1:])
+	host, port, _ := strings.Cut(authority, ":")
+	if strings.HasPrefix(authority, "[") {
+		inner, tail, closed := strings.Cut(authority[1:], "]")
+		addr, err := netip.ParseAddr(inner)
+		if !closed || err != nil || (tail != "" && tail[0] != ':') {
+			return true, "has a bracketed host that is not an IP address followed by an optional port"
+		}
+		host, port = addr.Unmap().String(), strings.TrimPrefix(tail, ":")
+	}
+	host = strings.TrimRight(host, ".")
+	if zeroPaddedLAN(host) {
+		return true, "writes an IPv4 octet with a leading zero, which reads as decimal or octal depending on the client"
+	}
 	for _, r := range lanRegistries {
 		h, p, _ := strings.Cut(r.hostPort, ":")
 		if host != h {
@@ -632,6 +692,40 @@ func lanHostMatch(dest string) (matched bool, bad string) {
 	return false, ""
 }
 
+// zeroPaddedLAN reports whether h is a dotted quad with a leading zero in an
+// octet whose decimal reading (`0157` is 157) or octal reading (`0157` is 111)
+// is the host of a lanRegistries entry. A quad without a leading zero is not
+// judged here: it is compared as it is.
+func zeroPaddedLAN(h string) bool {
+	parts := strings.Split(h, ".")
+	if len(parts) != 4 {
+		return false
+	}
+	zeros, octOK := false, true
+	dec, oct := make([]string, 4), make([]string, 4)
+	for i, p := range parts {
+		n, err := strconv.ParseUint(p, 10, 8)
+		if err != nil {
+			return false
+		}
+		zeros = zeros || (len(p) > 1 && p[0] == '0')
+		dec[i] = strconv.FormatUint(n, 10)
+		o, err := strconv.ParseUint(p, 8, 8)
+		octOK = octOK && err == nil
+		oct[i] = strconv.FormatUint(o, 10)
+	}
+	if !zeros {
+		return false
+	}
+	for _, r := range lanRegistries {
+		h, _, _ := strings.Cut(r.hostPort, ":")
+		if h == strings.Join(dec, ".") || (octOK && h == strings.Join(oct, ".")) {
+			return true
+		}
+	}
+	return false
+}
+
 // checkLANNamespace refuses a LAN destination that is written to (oci_to, and
 // seed_dist, which a seed run reads AND publishes) when anonymous users cannot
 // create in its namespace, or when it names a LAN registry in any spelling but
@@ -647,7 +741,7 @@ func checkLANNamespace(field, dest string) error {
 		return refusal{codeLANNamespaceDenied, fmt.Sprintf("%s %s", field, bad)}
 	}
 	if !isLANRegistry(dest) {
-		return refusal{codeLANNamespaceDenied, fmt.Sprintf("%s '%s' names a LAN registry in a spelling the LAN rules do not recognise: write it exactly oci://http://host:port/seed-<name>/<repo>, lowercase, no user@, no leading zero in the port", field, dest)}
+		return refusal{codeLANNamespaceDenied, fmt.Sprintf("%s '%s' names a LAN registry in a spelling the LAN rules do not recognise: write it exactly oci://http://host:port/seed-<name>/<repo>, lowercase, no user@, no trailing dot after the host, no leading zero in the port", field, redact(dest))}
 	}
 	if lanNamespaceAllowed(dest) {
 		return nil
@@ -700,7 +794,7 @@ func checkLANPlatform(platform, field, dest string) error {
 	if dest == base || strings.HasPrefix(dest, base+"/") {
 		return nil
 	}
-	return fmt.Errorf("%s '%s' is a LAN registry that a %s job cannot reach: its own is %s (amd64 and arm64 pools each reach only their own)", field, dest, platform, want)
+	return fmt.Errorf("%s '%s' is a LAN registry that a %s job cannot reach: its own is %s (amd64 and arm64 pools each reach only their own)", field, redact(dest), platform, want)
 }
 
 // checkLANPlatforms judges oci_to, dist_from and seed_dist against every
@@ -714,7 +808,7 @@ func checkLANPlatforms(in Inputs) error {
 	if in.Runner == "github" {
 		for _, f := range []struct{ name, v string }{{"oci_to", in.OCITo}, {"dist_from", in.DistFrom}, {"seed_dist", in.SeedDist}} {
 			if isLANRegistry(f.v) {
-				return fmt.Errorf("%s '%s' is a LAN registry and runner=github puts every leg on a GitHub-hosted runner, which reaches neither pool's network", f.name, f.v)
+				return fmt.Errorf("%s '%s' is a LAN registry and runner=github puts every leg on a GitHub-hosted runner, which reaches neither pool's network", f.name, redact(f.v))
 			}
 		}
 	}
@@ -887,14 +981,14 @@ func lanEndpoints(list string) (string, error) {
 	seen := map[string]bool{}
 	for _, d := range strings.Fields(list) {
 		if PublishLane(d) != "lan" {
-			return "", fmt.Errorf("extra_trusted_keys names a second pass, which reads only the pass-1 LAN or loopback registry, got '%s'", d)
+			return "", fmt.Errorf("extra_trusted_keys names a second pass, which reads only the pass-1 LAN or loopback registry, got '%s'", redact(d))
 		}
 		h := strings.TrimPrefix(strings.TrimPrefix(d, "oci://"), "http://")
 		h, _, _ = strings.Cut(h, "/")
 		host, port, ok := strings.Cut(h, ":")
 		ip := net.ParseIP(host)
 		if !ok || ip == nil || ip.To4() == nil || !digitsRe.MatchString(port) || port == "0" {
-			return "", fmt.Errorf("extra_trusted_keys names a second pass: '%s' must name its registry as an IPv4 address and a port, so the pass can be given that endpoint and no network", d)
+			return "", fmt.Errorf("extra_trusted_keys names a second pass: '%s' must name its registry as an IPv4 address and a port, so the pass can be given that endpoint and no network", redact(d))
 		}
 		ep := host + ":" + port
 		if !seen[ep] {
@@ -1012,7 +1106,7 @@ func RootCmd() *cobra.Command {
 				fmt.Fprintf(cmd.ErrOrStderr(), "::error::%v\n", err)
 				return err
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "inputs valid; publishing to %s\n", res.Effective)
+			fmt.Fprintf(cmd.OutOrStdout(), "inputs valid; publishing to %s\n", redact(res.Effective))
 			if checkOnly {
 				return nil
 			}
