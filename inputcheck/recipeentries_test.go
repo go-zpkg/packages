@@ -7,7 +7,7 @@ import (
 )
 
 // tableRows is the exact row count of testdata/recipe-entries.txt.
-const tableRows = 24
+const tableRows = 30
 
 // TestRecipeEntriesTable runs the shared table through Validate. pinpreflight
 // reads the same file, so the two grammars agree on every row.

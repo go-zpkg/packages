@@ -1,6 +1,6 @@
 # One `recipes` word per line: `ok <word>` is admitted, `no <word>` is refused.
 # Read by inputcheck and by pinpreflight, so the two grammars cannot drift.
-# Both tests pin the row count (24): a truncated table fails.
+# Both tests pin the row count (30): a truncated table fails.
 ok lz4.org
 ok gnu.org/gcc/libstdcxx
 ok curl.se@=8.23.0
@@ -18,6 +18,12 @@ no a@1
 no a@~
 no a@^
 no a@~~1
+no a@>1
+no a@<1
+no a@*
+no a@1,2
+no a@=*
+no a@~1*
 no a@=1;rm
 no a@==1
 no a@=-1
