@@ -120,12 +120,17 @@ func TestRedactDropsTheUserinfoAndNothingElse(t *testing.T) {
 		"oci://http://http://u:s3cret@h/x":       "oci://http://http://REDACTED@h/x",
 		"oci://u:s3cret@h":                       "oci://REDACTED@h",
 		"u:s3cret@h/x":                           "REDACTED@h/x",
-		"oci://http://a@b@h/x@sha256:abc":        "oci://http://REDACTED@h/x@sha256:abc",
-		"oci://ghcr.io/x@sha256:abc":             "oci://ghcr.io/x@sha256:abc",
+		"oci://http://a@b@h/x@sha256:" + hex64:   "oci://http://REDACTED@h/x@sha256:" + hex64,
+		"oci://ghcr.io/x@sha256:" + hex64:        "oci://ghcr.io/x@sha256:" + hex64,
+		"u:t@registry:5000":                      "REDACTED@registry:5000",
+		"u:t@ghcr.io:443":                        "REDACTED@ghcr.io:443",
+		"oci://u:t@registry:5000":                "oci://REDACTED@registry:5000",
+		"oci://u:t@registry":                     "oci://REDACTED@registry",
+		"oci://u:t@sha256:" + hex64:              "oci://REDACTED@sha256:" + hex64,
 		"oci://http://157.136.251.172:5111/seed": "oci://http://157.136.251.172:5111/seed",
 		"":                                       "",
 		"oci://http://u:pa/ss@h:5111/x":          "oci://http://REDACTED@h:5111/x",
-		"oci://u:p/a/s@h/x@sha256:0a1b":          "oci://REDACTED@h/x@sha256:0a1b",
+		"oci://u:p/a/s@h/x@sha256:" + hex64:      "oci://REDACTED@h/x@sha256:" + hex64,
 	} {
 		if got := redact(in); got != want {
 			t.Errorf("redact(%q) = %q, want %q", in, got, want)
@@ -173,9 +178,12 @@ func TestNoRefusalEchoesTheUserinfoOfADestination(t *testing.T) {
 		"runner github LAN": with(func(i *Inputs) {
 			i.OCITo, i.Runner = "oci://http://157.136.251.172:5111/seed-a", "github"
 		}),
-		"LAN userinfo":  okTo("oci://http://u:s3cret@157.136.251.172:5111/seed-a"),
-		"LAN lowercase": okTo("oci://HTTP://157.136.251.172:5111/seed-a"),
-		"LAN mapped v6": okTo("oci://[::ffff:157.136.251.172]:5111/seed-a"),
+		"no path with port":    okTo("oci://u:s3cret@registry:5000"),
+		"no path without port": okTo("oci://u:s3cret@ghcr.io"),
+		"no path with scheme":  okTo("oci://http://u:s3cret@registry:5000"),
+		"LAN userinfo":         okTo("oci://http://u:s3cret@157.136.251.172:5111/seed-a"),
+		"LAN lowercase":        okTo("oci://HTTP://157.136.251.172:5111/seed-a"),
+		"LAN mapped v6":        okTo("oci://[::ffff:157.136.251.172]:5111/seed-a"),
 	}
 	for name, in := range cases {
 		_, err := Validate(in)

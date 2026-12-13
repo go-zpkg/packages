@@ -183,7 +183,8 @@ var schemeRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*://`)
 // `oci://http://` too) and everything up to the last `@` is dropped, a `/` or a
 // `:` inside the password included (the userinfo is not delimited by the first
 // `/`: `user:pa/ss@host` is one userinfo). The only `@` that is not userinfo is
-// the one of a digest reference (`repo@sha256:<hex>` at the end), which is
+// the one of a digest reference (`repo@sha256:<hex>` at the end, after a `/`:
+// a host with no path, `user:token@registry:5000`, has no digest), which is
 // skipped. A string without userinfo is returned unchanged.
 func redact(s string) string {
 	head, rest := "", s
@@ -196,7 +197,7 @@ func redact(s string) string {
 		rest = rest[loc[1]:]
 	}
 	at := strings.LastIndexByte(rest, '@')
-	for at >= 0 && digestRe.MatchString(rest[at+1:]) {
+	for at >= 0 && strings.Contains(rest[:at], "/") && digestRe.MatchString(rest[at+1:]) {
 		at = strings.LastIndexByte(rest[:at], '@')
 	}
 	if at < 0 {
@@ -206,8 +207,10 @@ func redact(s string) string {
 }
 
 // digestRe is the tail of a digest reference, what follows the `@` of
-// `repo@sha256:<hex>`.
-var digestRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:[0-9A-Fa-f]+$`)
+// `repo@sha256:<hex>`: the OCI digest grammar (image-spec descriptor.md),
+// algorithm components joined by [+._-], a colon, and at least 32 encoded
+// characters, so that a port (`registry:5000`) is never taken for one.
+var digestRe = regexp.MustCompile(`^[a-z][a-z0-9]*([+._-][a-z][a-z0-9]*)*:[a-zA-Z0-9=_-]{32,}$`)
 
 // Result is what the build job exports to its later steps.
 type Result struct {
@@ -728,7 +731,8 @@ func ambiguousLAN(h string) bool {
 	return false
 }
 
-// inetAton returns the dotted decimal that glibc's inet_aton(3) reads h as, or
+// inetAton returns the dotted decimal that glibc's inet_aton(3) reads h as
+// (https://github.com/bminor/glibc/blob/master/resolv/inet_addr.c), or
 // "" when it reads none (more than four parts, a part that is not a number, a
 // value that does not fit). "" is the host of no table entry.
 func inetAton(h string) string {
