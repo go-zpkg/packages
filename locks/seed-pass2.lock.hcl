@@ -26,11 +26,12 @@
 # `zbk lock -runnable` pins what is published instead.
 
 lockfile_version = 1
-zpkb             = "v0.142.6"
+zpkb             = "v0.146.0"
 platform         = "linux/x86-64"
-generated        = "2026-12-12T23:21:30Z"
+generated        = "2026-12-14T10:20:20Z"
 pantry           = "1879069619956097ab80525b9c27ad15f1f07229"
 overlay          = "edf8746802ce93e8af64b923a245384ff8c39d3a"
+overrides        = "sha256:733c9772bd38e5c37e97d6642866a24225b0edba204c4869c1a1eb1d1348b4de"
 pinned           = "recipes"
 roots            = ["curl.se@=8.23.0", "freedesktop.org/pkg-config", "gnu.org/autoconf", "gnu.org/automake", "gnu.org/bash", "gnu.org/binutils", "gnu.org/bison", "gnu.org/coreutils", "gnu.org/diffutils", "gnu.org/findutils", "gnu.org/gawk", "gnu.org/gcc/libstdcxx", "gnu.org/glibc", "gnu.org/grep", "gnu.org/gzip", "gnu.org/help2man", "gnu.org/libtool", "gnu.org/m4", "gnu.org/make", "gnu.org/patch", "gnu.org/sed", "gnu.org/tar", "gnu.org/texinfo", "kernel.org/linux-headers", "llvm.org", "libcxx.llvm.org", "go.dev@=1.27.5"]
 
