@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -262,12 +263,24 @@ func TestRunFailsEarly(t *testing.T) {
 	t.Run("the override directory cannot be read", func(t *testing.T) {
 		old := overridesApply
 		t.Cleanup(func() { overridesApply = old })
+		// A distinct error, and a record that the seam ran: exit code 2 alone
+		// is also what a failed COPY returns, one step earlier. That is how
+		// this subtest passed while the branch it names went uncovered
+		// (packages#353): the copy raced git's maintenance lock and never
+		// reached the seam.
+		injected := errors.New("override directory unreadable (injected)")
+		called := false
 		overridesApply = func(overrides.Options) (overrides.Result, error) {
-			return overrides.Result{}, os.ErrPermission
+			called = true
+			return overrides.Result{}, injected
 		}
 		var buf bytes.Buffer
-		if code := run(dir, pantry, false, &buf); code != 2 {
-			t.Errorf("code = %d\n%s", code, buf.String())
+		code := run(dir, pantry, false, &buf)
+		if !called {
+			t.Fatalf("the seam was never reached; run stopped earlier (code %d)\n%s", code, buf.String())
+		}
+		if code != 2 || !strings.Contains(buf.String(), injected.Error()) {
+			t.Errorf("code = %d, want 2 with the injected error\n%s", code, buf.String())
 		}
 	})
 
@@ -280,15 +293,24 @@ func TestRunFailsEarly(t *testing.T) {
 		// Between applying the patches and walking the result, the tree stops
 		// being readable. Reporting nothing found would read as "no overrides
 		// here", which is the one answer that must never be inferred.
+		// The seam must have APPLIED the patches and locked the tree: a 2 from
+		// any earlier step (packages#353) would otherwise pass for the walk's.
+		locked := false
 		overridesApply = func(o overrides.Options) (overrides.Result, error) {
 			res, err := overrides.Apply(o)
 			if err != nil {
 				return res, err
 			}
-			return res, os.Chmod(filepath.Join(o.Root, "projects"), 0)
+			err = os.Chmod(filepath.Join(o.Root, "projects"), 0)
+			locked = err == nil
+			return res, err
 		}
 		var buf bytes.Buffer
-		if code := run(dir, pantry, false, &buf); code != 2 {
+		code := run(dir, pantry, false, &buf)
+		if !locked {
+			t.Fatalf("the tree was never locked; run stopped earlier (code %d)\n%s", code, buf.String())
+		}
+		if code != 2 {
 			t.Errorf("code = %d\n%s", code, buf.String())
 		}
 	})
@@ -296,6 +318,7 @@ func TestRunFailsEarly(t *testing.T) {
 	t.Run("the patched tree cannot be walked", func(t *testing.T) {
 		old := copyTreeFn
 		t.Cleanup(func() { copyTreeFn = old })
+		planted := false
 		copyTreeFn = func(src string) (string, error) {
 			d, err := copyTree(src)
 			if err != nil {
@@ -304,12 +327,19 @@ func TestRunFailsEarly(t *testing.T) {
 			// A projects/ that is a FILE: the walk fails rather than finding
 			// nothing, and finding nothing is what it must not report.
 			_ = os.RemoveAll(filepath.Join(d, "projects"))
-			return d, os.WriteFile(filepath.Join(d, "projects"), []byte("x"), 0o644)
+			err = os.WriteFile(filepath.Join(d, "projects"), []byte("x"), 0o644)
+			planted = err == nil
+			return d, err
 		}
 		var buf bytes.Buffer
 		// overrides.Apply will also fail on this tree; either way it must not
-		// report a clean run.
-		if code := run(dir, pantry, false, &buf); code == 0 {
+		// report a clean run. But the tree must have been PLANTED: a failed
+		// copy also exits non-zero (packages#353).
+		code := run(dir, pantry, false, &buf)
+		if !planted {
+			t.Fatalf("the file was never planted; run stopped earlier (code %d)\n%s", code, buf.String())
+		}
+		if code == 0 {
 			t.Errorf("code = 0\n%s", buf.String())
 		}
 	})
