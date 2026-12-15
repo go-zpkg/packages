@@ -521,6 +521,61 @@ func TestChangedProjectsSkipsAndReports(t *testing.T) {
 	}
 }
 
+// Each case is a tree the walk cannot read honestly. Before the review of #597
+// every one of them came back as "no project changed" — the run's exit 0 with
+// "nothing to convert" — so each must now be an error naming its cause.
+func TestChangedProjectsRefusesWhatItCannotRead(t *testing.T) {
+	// spoil damages the tree and returns what the error must contain: the
+	// path of the side at fault, so a refusal blaming the other side fails.
+	for _, tc := range []struct {
+		name  string
+		spoil func(t *testing.T, pristine, patched string) string
+	}{
+		{"a patch leaves the recipe unreadable", func(t *testing.T, _, patched string) string {
+			p := filepath.Join(patched, "projects", "acme.org", "package.yml")
+			writeFile(t, p, "a: [\n")
+			return p + ":"
+		}},
+		{"the pristine recipe is unreadable", func(t *testing.T, pristine, _ string) string {
+			p := filepath.Join(pristine, "projects", "acme.org", "package.yml")
+			writeFile(t, p, "a: [\n")
+			return p + ":"
+		}},
+		{"a project directory is a link", func(t *testing.T, _, patched string) string {
+			dir := filepath.Join(patched, "projects", "acme.org")
+			real := filepath.Join(patched, "elsewhere")
+			if err := os.Rename(dir, real); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(real, dir); err != nil {
+				t.Fatal(err)
+			}
+			return dir + " is a symbolic link"
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pristine := gitPantry(t, map[string]string{"acme.org": acmeRecipe})
+			patched, err := copyTree(pristine)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.RemoveAll(patched) })
+			want := tc.spoil(t, pristine, patched)
+			got, err := changedProjects(pristine, patched)
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Fatalf("changedProjects = %v, %v; want an error containing %q", got, err, want)
+			}
+		})
+	}
+}
+
+func writeFile(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestDeepCopyKeepsListsOfSteps(t *testing.T) {
 	in := map[string]any{"build": map[string]any{
 		"script": []any{map[string]any{"run": "make"}, "plain"},

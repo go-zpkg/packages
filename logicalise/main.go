@@ -22,9 +22,11 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -352,16 +354,35 @@ func changedProjects(pristine, patched string) ([]change, error) {
 	}
 	var out []change
 	err := filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
-		if err != nil || d.IsDir() || d.Name() != "package.yml" {
+		if err != nil {
 			return err
 		}
+		// A link at ANY depth is the root's case again: WalkDir does not
+		// descend into a linked directory, so the projects under it would be
+		// reported unchanged; and a linked package.yml reads a file outside
+		// the tree. Refused, never followed (review of #597).
+		if d.Type()&fs.ModeSymlink != 0 {
+			return fmt.Errorf("%s is a symbolic link", p)
+		}
+		if d.IsDir() || d.Name() != "package.yml" {
+			return nil
+		}
 		rel, _ := filepath.Rel(root, filepath.Dir(p))
-		a, errA := loadDoc(filepath.Join(pristine, "projects", rel, "package.yml"))
-		if errA != nil {
+		before := filepath.Join(pristine, "projects", rel, "package.yml")
+		a, errA := loadDoc(before)
+		if errors.Is(errA, fs.ErrNotExist) {
 			return nil // created outright: not an override
 		}
+		if errA != nil {
+			return fmt.Errorf("%s: %w", before, errA)
+		}
+		// A patch that leaves the recipe unreadable is a failure, not "no
+		// change" (review of #597).
 		b, errB := loadDoc(p)
-		if errB != nil || reflect.DeepEqual(a, b) {
+		if errB != nil {
+			return fmt.Errorf("%s: %w", p, errB)
+		}
+		if reflect.DeepEqual(a, b) {
 			return nil
 		}
 		out = append(out, change{filepath.ToSlash(rel), a, b})
