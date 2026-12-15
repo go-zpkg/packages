@@ -344,7 +344,10 @@ func changedProjects(pristine, patched string) ([]change, error) {
 	// package.yml, and returns nil: "no project changed", the one answer that
 	// must never be inferred from a tree that could not be read (packages#597).
 	// A root that does not exist at all is WalkDir's own error, below.
-	if fi, err := os.Stat(root); err == nil && !fi.IsDir() {
+	// Lstat, not Stat: WalkDir does not follow a symlinked root either, so a
+	// `projects` that LINKS to a directory is walked as one leaf and reports
+	// nothing found, exactly like a file (review of #597).
+	if fi, err := os.Lstat(root); err == nil && !fi.IsDir() {
 		return nil, fmt.Errorf("%s is not a directory", root)
 	}
 	var out []change

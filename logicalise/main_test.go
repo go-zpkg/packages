@@ -357,6 +357,39 @@ func TestRunFailsEarly(t *testing.T) {
 			t.Errorf("code = %d, want 2 with the walk's refusal\n%s", code, buf.String())
 		}
 	})
+
+	t.Run("the patched projects is a symlink", func(t *testing.T) {
+		old := overridesApply
+		t.Cleanup(func() { overridesApply = old })
+		// The link points at the REAL patched projects, so Stat sees a
+		// directory; WalkDir does not follow a symlinked root and would
+		// report nothing changed.
+		linked := false
+		overridesApply = func(o overrides.Options) (overrides.Result, error) {
+			res, err := overrides.Apply(o)
+			if err != nil {
+				return res, err
+			}
+			p := filepath.Join(o.Root, "projects")
+			target := filepath.Join(o.Root, "projects.real")
+			if err := os.Rename(p, target); err != nil {
+				return res, err
+			}
+			if err := os.Symlink(target, p); err != nil {
+				return res, err
+			}
+			linked = true
+			return res, nil
+		}
+		var buf bytes.Buffer
+		code := run(dir, pantry, false, &buf)
+		if !linked {
+			t.Fatalf("the link was never planted; run stopped earlier (code %d)\n%s", code, buf.String())
+		}
+		if code != 2 || !strings.Contains(buf.String(), "is not a directory") {
+			t.Errorf("code = %d, want 2 with the walk's refusal\n%s", code, buf.String())
+		}
+	})
 }
 
 // Every way ONE project can fail, with the others still reported.
