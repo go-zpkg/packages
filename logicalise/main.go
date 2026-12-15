@@ -340,6 +340,13 @@ type change struct {
 // nobody runs.
 func changedProjects(pristine, patched string) ([]change, error) {
 	root := filepath.Join(patched, "projects")
+	// WalkDir over a root that is a FILE visits that one entry, which is not a
+	// package.yml, and returns nil: "no project changed", the one answer that
+	// must never be inferred from a tree that could not be read (packages#597).
+	// A root that does not exist at all is WalkDir's own error, below.
+	if fi, err := os.Stat(root); err == nil && !fi.IsDir() {
+		return nil, fmt.Errorf("%s is not a directory", root)
+	}
 	var out []change
 	err := filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() || d.Name() != "package.yml" {

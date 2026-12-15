@@ -295,52 +295,66 @@ func TestRunFailsEarly(t *testing.T) {
 		// here", which is the one answer that must never be inferred.
 		// The seam must have APPLIED the patches and locked the tree: a 2 from
 		// any earlier step (packages#353) would otherwise pass for the walk's.
-		locked := false
+		locked := ""
 		overridesApply = func(o overrides.Options) (overrides.Result, error) {
 			res, err := overrides.Apply(o)
 			if err != nil {
 				return res, err
 			}
-			err = os.Chmod(filepath.Join(o.Root, "projects"), 0)
-			locked = err == nil
-			return res, err
+			p := filepath.Join(o.Root, "projects")
+			if err := os.Chmod(p, 0); err != nil {
+				return res, err
+			}
+			locked = p
+			return res, nil
 		}
+		// run's own RemoveAll cannot read a mode-000 directory, so without
+		// this every run would leave a patched* tree behind in $TMPDIR.
+		t.Cleanup(func() {
+			if locked != "" {
+				_ = os.Chmod(locked, 0o755)
+				_ = os.RemoveAll(filepath.Dir(locked))
+			}
+		})
 		var buf bytes.Buffer
 		code := run(dir, pantry, false, &buf)
-		if !locked {
+		if locked == "" {
 			t.Fatalf("the tree was never locked; run stopped earlier (code %d)\n%s", code, buf.String())
 		}
-		if code != 2 {
-			t.Errorf("code = %d\n%s", code, buf.String())
+		if code != 2 || !strings.Contains(buf.String(), "permission denied") {
+			t.Errorf("code = %d, want 2 with the walk's error\n%s", code, buf.String())
 		}
 	})
 
 	t.Run("the patched tree cannot be walked", func(t *testing.T) {
-		old := copyTreeFn
-		t.Cleanup(func() { copyTreeFn = old })
+		old := overridesApply
+		t.Cleanup(func() { overridesApply = old })
+		// A projects/ that is a FILE, planted AFTER the patches applied, so the
+		// failure can only come from the walk. WalkDir alone reports nothing
+		// found on such a root; changedProjects must refuse it instead.
 		planted := false
-		copyTreeFn = func(src string) (string, error) {
-			d, err := copyTree(src)
+		overridesApply = func(o overrides.Options) (overrides.Result, error) {
+			res, err := overrides.Apply(o)
 			if err != nil {
-				return "", err
+				return res, err
 			}
-			// A projects/ that is a FILE: the walk fails rather than finding
-			// nothing, and finding nothing is what it must not report.
-			_ = os.RemoveAll(filepath.Join(d, "projects"))
-			err = os.WriteFile(filepath.Join(d, "projects"), []byte("x"), 0o644)
-			planted = err == nil
-			return d, err
+			p := filepath.Join(o.Root, "projects")
+			if err := os.RemoveAll(p); err != nil {
+				return res, err
+			}
+			if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+				return res, err
+			}
+			planted = true
+			return res, nil
 		}
 		var buf bytes.Buffer
-		// overrides.Apply will also fail on this tree; either way it must not
-		// report a clean run. But the tree must have been PLANTED: a failed
-		// copy also exits non-zero (packages#353).
 		code := run(dir, pantry, false, &buf)
 		if !planted {
 			t.Fatalf("the file was never planted; run stopped earlier (code %d)\n%s", code, buf.String())
 		}
-		if code == 0 {
-			t.Errorf("code = 0\n%s", buf.String())
+		if code != 2 || !strings.Contains(buf.String(), "is not a directory") {
+			t.Errorf("code = %d, want 2 with the walk's refusal\n%s", code, buf.String())
 		}
 	})
 }
