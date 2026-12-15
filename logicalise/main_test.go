@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -262,12 +263,24 @@ func TestRunFailsEarly(t *testing.T) {
 	t.Run("the override directory cannot be read", func(t *testing.T) {
 		old := overridesApply
 		t.Cleanup(func() { overridesApply = old })
+		// A distinct error, and a record that the seam ran: exit code 2 alone
+		// is also what a failed COPY returns, one step earlier. That is how
+		// this subtest passed while the branch it names went uncovered
+		// (packages#353): the copy raced git's maintenance lock and never
+		// reached the seam.
+		injected := errors.New("override directory unreadable (injected)")
+		called := false
 		overridesApply = func(overrides.Options) (overrides.Result, error) {
-			return overrides.Result{}, os.ErrPermission
+			called = true
+			return overrides.Result{}, injected
 		}
 		var buf bytes.Buffer
-		if code := run(dir, pantry, false, &buf); code != 2 {
-			t.Errorf("code = %d\n%s", code, buf.String())
+		code := run(dir, pantry, false, &buf)
+		if !called {
+			t.Fatalf("the seam was never reached; run stopped earlier (code %d)\n%s", code, buf.String())
+		}
+		if code != 2 || !strings.Contains(buf.String(), injected.Error()) {
+			t.Errorf("code = %d, want 2 with the injected error\n%s", code, buf.String())
 		}
 	})
 
@@ -280,37 +293,101 @@ func TestRunFailsEarly(t *testing.T) {
 		// Between applying the patches and walking the result, the tree stops
 		// being readable. Reporting nothing found would read as "no overrides
 		// here", which is the one answer that must never be inferred.
+		// The seam must have APPLIED the patches and locked the tree: a 2 from
+		// any earlier step (packages#353) would otherwise pass for the walk's.
+		locked := ""
 		overridesApply = func(o overrides.Options) (overrides.Result, error) {
 			res, err := overrides.Apply(o)
 			if err != nil {
 				return res, err
 			}
-			return res, os.Chmod(filepath.Join(o.Root, "projects"), 0)
+			p := filepath.Join(o.Root, "projects")
+			if err := os.Chmod(p, 0); err != nil {
+				return res, err
+			}
+			locked = p
+			return res, nil
 		}
+		// run's own RemoveAll cannot read a mode-000 directory, so without
+		// this every run would leave a patched* tree behind in $TMPDIR.
+		t.Cleanup(func() {
+			if locked != "" {
+				_ = os.Chmod(locked, 0o755)
+				_ = os.RemoveAll(filepath.Dir(locked))
+			}
+		})
 		var buf bytes.Buffer
-		if code := run(dir, pantry, false, &buf); code != 2 {
-			t.Errorf("code = %d\n%s", code, buf.String())
+		code := run(dir, pantry, false, &buf)
+		if locked == "" {
+			t.Fatalf("the tree was never locked; run stopped earlier (code %d)\n%s", code, buf.String())
+		}
+		if code != 2 || !strings.Contains(buf.String(), "permission denied") {
+			t.Errorf("code = %d, want 2 with the walk's error\n%s", code, buf.String())
 		}
 	})
 
 	t.Run("the patched tree cannot be walked", func(t *testing.T) {
-		old := copyTreeFn
-		t.Cleanup(func() { copyTreeFn = old })
-		copyTreeFn = func(src string) (string, error) {
-			d, err := copyTree(src)
+		old := overridesApply
+		t.Cleanup(func() { overridesApply = old })
+		// A projects/ that is a FILE, planted AFTER the patches applied, so the
+		// failure can only come from the walk. WalkDir alone reports nothing
+		// found on such a root; changedProjects must refuse it instead.
+		planted := false
+		overridesApply = func(o overrides.Options) (overrides.Result, error) {
+			res, err := overrides.Apply(o)
 			if err != nil {
-				return "", err
+				return res, err
 			}
-			// A projects/ that is a FILE: the walk fails rather than finding
-			// nothing, and finding nothing is what it must not report.
-			_ = os.RemoveAll(filepath.Join(d, "projects"))
-			return d, os.WriteFile(filepath.Join(d, "projects"), []byte("x"), 0o644)
+			p := filepath.Join(o.Root, "projects")
+			if err := os.RemoveAll(p); err != nil {
+				return res, err
+			}
+			if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+				return res, err
+			}
+			planted = true
+			return res, nil
 		}
 		var buf bytes.Buffer
-		// overrides.Apply will also fail on this tree; either way it must not
-		// report a clean run.
-		if code := run(dir, pantry, false, &buf); code == 0 {
-			t.Errorf("code = 0\n%s", buf.String())
+		code := run(dir, pantry, false, &buf)
+		if !planted {
+			t.Fatalf("the file was never planted; run stopped earlier (code %d)\n%s", code, buf.String())
+		}
+		if code != 2 || !strings.Contains(buf.String(), "is not a directory") {
+			t.Errorf("code = %d, want 2 with the walk's refusal\n%s", code, buf.String())
+		}
+	})
+
+	t.Run("the patched projects is a symlink", func(t *testing.T) {
+		old := overridesApply
+		t.Cleanup(func() { overridesApply = old })
+		// The link points at the REAL patched projects, so Stat sees a
+		// directory; WalkDir does not follow a symlinked root and would
+		// report nothing changed.
+		linked := false
+		overridesApply = func(o overrides.Options) (overrides.Result, error) {
+			res, err := overrides.Apply(o)
+			if err != nil {
+				return res, err
+			}
+			p := filepath.Join(o.Root, "projects")
+			target := filepath.Join(o.Root, "projects.real")
+			if err := os.Rename(p, target); err != nil {
+				return res, err
+			}
+			if err := os.Symlink(target, p); err != nil {
+				return res, err
+			}
+			linked = true
+			return res, nil
+		}
+		var buf bytes.Buffer
+		code := run(dir, pantry, false, &buf)
+		if !linked {
+			t.Fatalf("the link was never planted; run stopped earlier (code %d)\n%s", code, buf.String())
+		}
+		if code != 2 || !strings.Contains(buf.String(), "is not a directory") {
+			t.Errorf("code = %d, want 2 with the walk's refusal\n%s", code, buf.String())
 		}
 	})
 }
@@ -422,6 +499,15 @@ func TestChangedProjectsSkipsAndReports(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(newDir, "package.yml"), []byte("build: make\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// Beside a recipe, a file that is not package.yml and a directory are
+	// not recipes: the walk must not read either as one (a script is not
+	// YAML; a directory cannot be read as a file). Real pantry projects
+	// carry both (props/, scripts).
+	acme := filepath.Join(patched, "projects", "acme.org")
+	writeFile(t, filepath.Join(acme, "fix.sh"), "a: [\n")
+	if err := os.MkdirAll(filepath.Join(acme, "props"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	got, err := changedProjects(pristine, patched)
 	if err != nil {
 		t.Fatal(err)
@@ -441,6 +527,61 @@ func TestChangedProjectsSkipsAndReports(t *testing.T) {
 	}
 	if _, err := loadDoc(bad); err == nil {
 		t.Error("a file that is not YAML must be an error")
+	}
+}
+
+// Each case is a tree the walk cannot read honestly. Before the review of #597
+// every one of them came back as "no project changed" — the run's exit 0 with
+// "nothing to convert" — so each must now be an error naming its cause.
+func TestChangedProjectsRefusesWhatItCannotRead(t *testing.T) {
+	// spoil damages the tree and returns what the error must contain: the
+	// path of the side at fault, so a refusal blaming the other side fails.
+	for _, tc := range []struct {
+		name  string
+		spoil func(t *testing.T, pristine, patched string) string
+	}{
+		{"a patch leaves the recipe unreadable", func(t *testing.T, _, patched string) string {
+			p := filepath.Join(patched, "projects", "acme.org", "package.yml")
+			writeFile(t, p, "a: [\n")
+			return p + ":"
+		}},
+		{"the pristine recipe is unreadable", func(t *testing.T, pristine, _ string) string {
+			p := filepath.Join(pristine, "projects", "acme.org", "package.yml")
+			writeFile(t, p, "a: [\n")
+			return p + ":"
+		}},
+		{"a project directory is a link", func(t *testing.T, _, patched string) string {
+			dir := filepath.Join(patched, "projects", "acme.org")
+			real := filepath.Join(patched, "elsewhere")
+			if err := os.Rename(dir, real); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(real, dir); err != nil {
+				t.Fatal(err)
+			}
+			return dir + " is a symbolic link"
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pristine := gitPantry(t, map[string]string{"acme.org": acmeRecipe})
+			patched, err := copyTree(pristine)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.RemoveAll(patched) })
+			want := tc.spoil(t, pristine, patched)
+			got, err := changedProjects(pristine, patched)
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Fatalf("changedProjects = %v, %v; want an error containing %q", got, err, want)
+			}
+		})
+	}
+}
+
+func writeFile(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
 	}
 }
 
