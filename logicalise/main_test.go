@@ -499,6 +499,15 @@ func TestChangedProjectsSkipsAndReports(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(newDir, "package.yml"), []byte("build: make\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// Beside a recipe, a file that is not package.yml and a directory are
+	// not recipes: the walk must not read either as one (a script is not
+	// YAML; a directory cannot be read as a file). Real pantry projects
+	// carry both (props/, scripts).
+	acme := filepath.Join(patched, "projects", "acme.org")
+	writeFile(t, filepath.Join(acme, "fix.sh"), "a: [\n")
+	if err := os.MkdirAll(filepath.Join(acme, "props"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	got, err := changedProjects(pristine, patched)
 	if err != nil {
 		t.Fatal(err)
