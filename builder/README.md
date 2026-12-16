@@ -118,7 +118,7 @@ is `$SOVEREIGN_SOURCE_DIR`, default `$RUNNER_TEMP/pass2-sources`.
 `zpkb lock -sources -o locks/seed-pass2.lock.hcl -recipe-dir <pantry> -overlay <recipes checkout> -overrides overrides <roots…>`
 with the pantry commit and overlay commit the lock header names. `<roots…>`
 is the lock header's `roots` list verbatim, including the `@=` exact pins
-(`curl.se@=8.23.0`, `go.dev@=1.27.5`): dropping a pin moves that root to the
+(`curl.se@=8.24.0`, `go.dev@=1.27.5`): dropping a pin moves that root to the
 newest version. `-overrides
 overrides` is REQUIRED: every build step of this repository passes
 `--overrides overrides`, an override changes a recipe's dependencies and so its

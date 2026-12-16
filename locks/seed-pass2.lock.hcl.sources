@@ -1,6 +1,6 @@
 zpkb-sources 2
-lock 77c2ed560dcdf012f593bb0effa26befa0f16eea44b794450c24ca202e5b9dec
-source curl.se 8dadd7d2536a314f982ad05a651b713f426bf7d02cc2c76cffb9796f2218e6c5 https://curl.se/download/curl-8.23.0.tar.xz
+lock 7647e425784ff62c329e84747f34a3c4e3e8ec342a26f759dca98a998ba3544e
+source curl.se fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174 https://curl.se/download/curl-8.24.0.tar.xz
 source curl.se/ca-certs e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12 https://curl.se/ca/cacert-2026-12-03.pem
 source facebook.com/zstd 2ba599ae2a257976278e7e71e998433a387bfd18aa7b78678229fd5d84f5e9b8 https://github.com/facebook/zstd/releases/download/v1.6.0/zstd-1.6.0.tar.gz
 source freedesktop.org/pkg-config 6fc69c01688c9458a57eb9a1664c9aba372ccda420a02bf4429fe610e7e7d591 https://pkgconfig.freedesktop.org/releases/pkg-config-0.29.2.tar.gz
@@ -36,11 +36,11 @@ source go.dev 9849f4e04ee35303714e34fbc3ac8ab44ea3e448a95aa182f91e3b9b79c710ec h
 source go.dev 72b8bac669666b1a72706f0703babf8936f316183afd4cdc479adb2a59b34779 https://go.dev/dl/go1.27.5.src.tar.gz
 source invisible-island.net/ncurses 355b4cbbed880b0381a04c46617b7656e362585d52e9cf84a67e2009b749ff11 https://ftp.gnu.org/gnu/ncurses/ncurses-6.6.tar.gz
 source kernel.org/linux-headers d0f6b1d7324c937ccaeb5c4ca7084bfcf71db2edb3e2d3a31f0ad83a681809ab https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.2.15.tar.xz
-source libcxx.llvm.org dad1251bcc0b96000c6dc68097b571b7de9794cb77c30c0adbd35d297de6923c https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.7/llvm-project-23.1.7.src.tar.xz
-source llvm.org d3b86ab29cfb4445a6652e5c2642ccc75e04e38084dde3701d323320f35a31da https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.6/llvm-project-23.1.6.src.tar.xz
+source libcxx.llvm.org 3c29e3e3f31b01df916fabbbf3590bb1901e6e88f96daa1891f9722a33916433 https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.8/llvm-project-23.1.8.src.tar.xz
+source llvm.org 3c29e3e3f31b01df916fabbbf3590bb1901e6e88f96daa1891f9722a33916433 https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.8/llvm-project-23.1.8.src.tar.xz
 source nghttp2.org c0f55121d88650e4b9227aec28cebaf664d2417ca60fe70be0f8d38829f52116 https://github.com/nghttp2/nghttp2/releases/download/v1.71.0/nghttp2-1.71.0.tar.xz
 source openssl.org 809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03 https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz
-source pcre.org/v2 53c156e1ba416a20da8e65395daa132da0d80e76910424caca3fcdae7831d384 https://github.com/PCRE2Project/pcre2/releases/download/pcre2-10.49/pcre2-10.49.tar.bz2
+source pcre.org/v2 7fab184d17d8f24f52deb4eb3782af7484541913cbc75295c5d292b1cf9e1a1d https://github.com/PCRE2Project/pcre2/releases/download/pcre2-10.50/pcre2-10.50.tar.bz2
 source perl.org 505cf43912e9480495c344c70260452e32aa2a73c546a026b3f100053b23ce91 https://www.cpan.org/src/5.0/perl-5.44.0.tar.xz
 source rockdaboot.github.io/libpsl 93941f85a1e7bd593fa94f299233cb5dfc91cd144fd9a78a6ceb75001c5b03be https://github.com/rockdaboot/libpsl/releases/download/0.23.3/libpsl-0.23.3.tar.gz
 source sourceware.org/bzip2 ab5a03176ee106d3f0fa90e381da478ddae405918153cca248e682cd0c4a2269 https://sourceware.org/pub/bzip2/bzip2-1.0.8.tar.gz
