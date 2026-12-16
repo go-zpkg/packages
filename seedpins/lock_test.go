@@ -201,3 +201,28 @@ func TestLockProblemsRefusesUnreadableInputs(t *testing.T) {
 		t.Errorf("a pin with no recipe: err %v", err)
 	}
 }
+
+// main() with --lock: the lock's verdict and the order's are one exit status,
+// the worse of the two, and the overrides directory is read.
+func TestMainChecksTheLock(t *testing.T) {
+	oldArgs, oldExit := os.Args, osExit
+	t.Cleanup(func() { os.Args, osExit = oldArgs, oldExit })
+	var got int
+	osExit = func(c int) { got = c }
+
+	pantryDir := t.TempDir()
+	writeRecipe(t, pantryDir, "gnu.org/gawk")
+	order := writeOrder(t, "gnu.org/gawk@~5.3\nperl.org@~5.44\n")
+	run := func(lock string) int {
+		os.Args = []string{"seedpins", "--order", order, "--builder-toolchain", "",
+			"--lock", lock, "--pantry", pantryDir, "--overrides", t.TempDir()}
+		main()
+		return got
+	}
+	if c := run(writeLock(t, pinLine("gnu.org/gawk", "5.3.2"))); c != 0 {
+		t.Errorf("a good lock exited %d", c)
+	}
+	if c := run(writeLock(t, pinLine("gnu.org/gawk", "5.4.2"))); c != 1 {
+		t.Errorf("the #600 lock exited %d, want 1", c)
+	}
+}
