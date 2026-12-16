@@ -1,0 +1,203 @@
+package main
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/go-zpkg/artifact"
+)
+
+// writeRecipe puts a pantry recipe whose build needs the given projects.
+func writeRecipe(t *testing.T, root, proj string, buildDeps ...string) {
+	t.Helper()
+	dir := filepath.Join(root, "projects", filepath.FromSlash(proj))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var b strings.Builder
+	b.WriteString("distributable:\n  url: https://example.com/x.tar.gz\nversions:\n  - 1.0.0\n")
+	if len(buildDeps) > 0 {
+		b.WriteString("build:\n  dependencies:\n")
+		for _, d := range buildDeps {
+			b.WriteString("    " + d + ": '*'\n")
+		}
+		b.WriteString("  script: make\n")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "package.yml"), []byte(b.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func pins(kv ...string) []artifact.LockPin {
+	var out []artifact.LockPin
+	for i := 0; i < len(kv); i += 2 {
+		out = append(out, artifact.LockPin{Project: kv[i], Version: kv[i+1]})
+	}
+	return out
+}
+
+func TestLockProblems(t *testing.T) {
+	pantryDir := t.TempDir()
+	writeRecipe(t, pantryDir, "gnu.org/gawk")
+	writeRecipe(t, pantryDir, "kernel.org/linux-headers", "rsync.samba.org")
+	writeRecipe(t, pantryDir, "llvm.org", "cmake.org")
+	writeRecipe(t, pantryDir, "rsync.samba.org")
+	writeRecipe(t, pantryDir, "cmake.org")
+	dirs := recipeDirs{pantry: pantryDir}
+	sources := []toolchainSource{{"zpkb's base toolchain", []string{"gnu.org/gawk~5.3"}}}
+
+	cases := []struct {
+		name string
+		pins []artifact.LockPin
+		want []string // substrings, one per refusal line group; nil = accepted
+	}{
+		{
+			// The lock of go-zpkg/packages#600, in miniature: seed pass 2d,
+			// run 49820948507, 44 of 44.
+			name: "the lock of #600",
+			pins: pins("gnu.org/gawk", "5.4.2", "kernel.org/linux-headers", "7.2.15", "llvm.org", "23.1.8"),
+			want: []string{
+				"gnu.org/gawk is pinned to 5.4.2",
+				"kernel.org/linux-headers 7.2.15 has a build dependency on rsync.samba.org",
+				"llvm.org 23.1.8 has a build dependency on cmake.org",
+			},
+		},
+		{
+			name: "the regenerated lock",
+			pins: pins("gnu.org/gawk", "5.3.2", "kernel.org/linux-headers", "7.2.15", "llvm.org", "23.1.8",
+				"rsync.samba.org", "3.5.2", "cmake.org", "4.5.1"),
+		},
+		{
+			name: "only the constraint is wrong",
+			pins: pins("gnu.org/gawk", "5.4.2"),
+			want: []string{"gnu.org/gawk is pinned to 5.4.2"},
+		},
+		{
+			name: "only a build dependency is missing",
+			pins: pins("gnu.org/gawk", "5.3.2", "llvm.org", "23.1.8"),
+			want: []string{"llvm.org 23.1.8 has a build dependency on cmake.org"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := lockProblems(artifact.Lock{Platform: "linux/x86-64", Pins: tc.pins}, sources, dirs)
+			if err != nil {
+				t.Fatal(err)
+			}
+			joined := strings.Join(got, "\n")
+			if len(tc.want) == 0 && len(got) != 0 {
+				t.Fatalf("a good lock was refused:\n%s", joined)
+			}
+			for _, w := range tc.want {
+				if !strings.Contains(joined, w) {
+					t.Errorf("missing refusal %q in:\n%s", w, joined)
+				}
+			}
+			if len(tc.want) > 0 && len(got) != len(tc.want) {
+				t.Errorf("got %d refusals, want %d:\n%s", len(got), len(tc.want), joined)
+			}
+		})
+	}
+}
+
+func TestLockProblemsRefusesEmptyAndUnreadable(t *testing.T) {
+	dirs := recipeDirs{pantry: t.TempDir()}
+	if _, err := lockProblems(artifact.Lock{}, nil, dirs); err == nil {
+		t.Error("an empty lock was accepted")
+	}
+	// A pin whose recipe cannot be read is an error, not a pass: a gate that
+	// skips what it cannot read reports zero.
+	_, err := lockProblems(artifact.Lock{Platform: "linux/x86-64", Pins: pins("no.such/project", "1.0.0")}, nil, dirs)
+	if err == nil {
+		t.Error("a pin with no recipe was accepted")
+	}
+}
+
+func TestCheckLockUnreadableFile(t *testing.T) {
+	var out, errb bytes.Buffer
+	if got := checkLock(filepath.Join(t.TempDir(), "absent.lock.hcl"), nil, recipeDirs{}, &out, &errb); got != 2 {
+		t.Errorf("exit %d, want 2 (stderr %q)", got, errb.String())
+	}
+}
+
+func writeLock(t *testing.T, pinLines ...string) string {
+	t.Helper()
+	body := "lockfile_version = 1\nplatform         = \"linux/x86-64\"\n\nlocked = {\n" +
+		strings.Join(pinLines, "\n") + "\n}\n"
+	p := filepath.Join(t.TempDir(), "x.lock.hcl")
+	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func pinLine(proj, ver string) string {
+	return `  "` + proj + `" = { version = "` + ver + `", spec = "sha256:` + strings.Repeat("0", 64) + `", tag = "v` + ver + `" }`
+}
+
+func TestCheckLockFiles(t *testing.T) {
+	pantryDir := t.TempDir()
+	writeRecipe(t, pantryDir, "gnu.org/gawk")
+	dirs := recipeDirs{pantry: pantryDir}
+	sources := []toolchainSource{{"zpkb's base toolchain", []string{"gnu.org/gawk~5.3"}}}
+
+	var out, errb bytes.Buffer
+	if got := checkLock(writeLock(t, pinLine("gnu.org/gawk", "5.3.2")), sources, dirs, &out, &errb); got != 0 {
+		t.Fatalf("a good lock: exit %d, stderr %q", got, errb.String())
+	}
+	if !strings.Contains(out.String(), "1 pin(s)") {
+		t.Errorf("stdout %q does not say what was checked", out.String())
+	}
+
+	out.Reset()
+	errb.Reset()
+	if got := checkLock(writeLock(t, pinLine("gnu.org/gawk", "5.4.2")), sources, dirs, &out, &errb); got != 1 {
+		t.Fatalf("the #600 gawk pin: exit %d, want 1", got)
+	}
+	if !strings.Contains(errb.String(), "gnu.org/gawk is pinned to 5.4.2") {
+		t.Errorf("stderr %q does not name the pin", errb.String())
+	}
+	if out.Len() != 0 {
+		t.Errorf("a refusal also printed success: %q", out.String())
+	}
+
+	// An unreadable file is a read error naming the file, not an empty lock.
+	errb.Reset()
+	if got := checkLock(filepath.Join(t.TempDir(), "absent"), sources, dirs, &out, &errb); got != 2 || strings.Contains(errb.String(), "pins nothing") {
+		t.Errorf("absent lock: exit %d, stderr %q", got, errb.String())
+	}
+
+	// A lock the gate cannot judge (pin without a recipe) exits 2, not 0.
+	errb.Reset()
+	if got := checkLock(writeLock(t, pinLine("no.such/project", "1.0.0")), sources, dirs, &out, &errb); got != 2 {
+		t.Errorf("unjudgeable lock: exit %d, stderr %q", got, errb.String())
+	}
+}
+
+func TestLockProblemsRefusesUnreadableInputs(t *testing.T) {
+	pantryDir := t.TempDir()
+	writeRecipe(t, pantryDir, "gnu.org/gawk")
+	l := artifact.Lock{Platform: "linux/x86-64", Pins: pins("gnu.org/gawk", "5.3.2")}
+
+	// A toolchain entry with a constraint and no project.
+	if _, err := lockProblems(l, []toolchainSource{{"bad list", []string{"~5.3"}}}, recipeDirs{pantry: pantryDir}); err == nil ||
+		!strings.Contains(err.Error(), "bad list") {
+		t.Errorf("a malformed toolchain entry: err %v", err)
+	}
+	// An overrides directory holding a file that does not parse.
+	badOverrides := t.TempDir()
+	if err := os.WriteFile(filepath.Join(badOverrides, "bad.hcl"), []byte("this is { not hcl ("), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lockProblems(l, nil, recipeDirs{pantry: pantryDir, overrides: badOverrides}); err == nil {
+		t.Error("an unreadable overrides directory was accepted")
+	}
+	// A pinned project with no recipe says so by name.
+	_, err := lockProblems(artifact.Lock{Platform: "linux/x86-64", Pins: pins("no.such/project", "1.0.0")}, nil, recipeDirs{pantry: pantryDir})
+	if err == nil || !strings.Contains(err.Error(), "no.such/project") {
+		t.Errorf("a pin with no recipe: err %v", err)
+	}
+}

@@ -119,7 +119,17 @@ is `$SOVEREIGN_SOURCE_DIR`, default `$RUNNER_TEMP/pass2-sources`.
 with the pantry commit and overlay commit the lock header names. `<roots…>`
 is the lock header's `roots` list verbatim, including the `@=` exact pins
 (`curl.se@=8.24.0`, `go.dev@=1.27.5`): dropping a pin moves that root to the
-newest version. `-overrides
+newest version. A root's constraint is written `project@constraint`
+(`gnu.org/gawk@~5.3`): the pkgspec spelling `gnu.org/gawk~5.3` is read as a
+project NAME, skipped with "no recipe file", and the lock pins the newest
+gawk. `zpkb lock` walks RUNTIME dependencies only, but pass 2 is offline and
+needs every BUILD dependency of a pinned project too, so those are roots as
+well (`cmake.org`, `rsync.samba.org`, `python.org`, `ninja-build.org`, …).
+CI refuses a lock that gets either wrong: `seedpins --lock` (`ci.yml`, "the
+seed lock satisfies the toolchain and pins every build dependency") checks
+each pin against zpkb's base toolchain and `builder/toolchain.txt`, and each
+pinned project's build dependencies against the pins; its message names the
+root to add. `-overrides
 overrides` is REQUIRED: every build step of this repository passes
 `--overrides overrides`, an override changes a recipe's dependencies and so its
 spec hash, and a lock written without it pins a different spec for the
