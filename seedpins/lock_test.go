@@ -283,6 +283,20 @@ func TestLockProblemsJudgesTheVersionsNotJustThePresence(t *testing.T) {
 	}
 }
 
+// A recipe that names itself (a bootstrap compiler that builds with its own
+// previous release) is not asked for a second pin of itself.
+func TestLockProblemsIgnoresARecipeNamingItself(t *testing.T) {
+	pantryDir := t.TempDir()
+	writeRecipeYAML(t, pantryDir, "self.org", recipeHead+"build:\n  dependencies:\n    self.org: '<1'\n  script: make\n")
+	got, err := lockProblems(artifact.Lock{Platform: "linux/x86-64", Pins: pins("self.org", "1.0.0")}, nil, recipeDirs{pantry: pantryDir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 0 {
+		t.Errorf("a self-naming recipe was refused: %v", got)
+	}
+}
+
 // The python.org shape of #601: a standalone OVERLAY recipe (package.hcl) is
 // the recipe, and the pantry's own python.org, which asks for nothing, is not
 // consulted. The constraint that failed the lock lives only in the overlay.
