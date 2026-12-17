@@ -336,6 +336,46 @@ jobs:
       - name: the seed order builds the toolchain the toolchain wants
         run: go run ./seedpins --order seed/order.txt --builder-toolchain builder/toolchain.txt
 
+      # The LOCK is the third thing a seed has to agree with, and nothing read
+      # it. Seed pass 2d (run 49820948507) failed 44 of 44 on a lock that
+      # pinned gawk 5.4.2 against zpkb's ~5.3 — the 2026-09-29 failure above
+      # again, one file over — and whose pinned llvm.org, libcxx.llvm.org and
+      # linux-headers needed cmake.org and rsync.samba.org to BUILD, which
+      # `zpkb lock` does not walk (it follows runtime dependencies). Pass 2 is
+      # offline, so every build dependency of a pinned project must be pinned.
+      # Both are refused here, from the same two toolchain lists and the
+      # recipes this job cloned above. These are the heads, not the lock's
+      # pantry/overlay commits: a recipe that gains a build dependency reddens
+      # this step until the lock is regenerated, which is the point.
+      - name: the seed lock satisfies the toolchain and pins every build dependency
+        run: |
+          go run ./seedpins --order seed/order.txt --builder-toolchain builder/toolchain.txt \
+            --lock locks/seed-pass2.lock.hcl \
+            --pantry "$RUNNER_TEMP/pantry" --overlay "$RUNNER_TEMP/overlay" --overrides overrides
+
+      # THE AUTHORITY. The step above is a cheap check; this one is the pass's
+      # own planner (`build.Runner.Plan`, the code behind `PLAN FAIL ... resolve
+      # deps`), run offline over the lock with the lock standing in for the
+      # seed registries. It lists EVERY failure and builds nothing. It judges
+      # the recipes at the commits the lock header names (pantry, overlay), so a
+      # later upstream change cannot redden it and a recipe the lock was written
+      # against cannot be missed. An earlier lock of this PR failed it on three
+      # edges (zlib.net 1.4 vs python.org's =1.3.1; cmake 4.5.1 and python
+      # 3.15.3 vs libcxx.llvm.org's ceilings), which presence-only checks passed;
+      # the next one pinned versions no sha256 covers, which `plan` refuses
+      # since zpkb v0.151.0 (go-zpkg/zpkb#626).
+      # tools/zpkb-plan pins a zpkb release TAG; move it deliberately, together
+      # with a regenerated lock, never to @main.
+      - name: the seed lock plans cleanly (pass 2's planner, offline)
+        run: |
+          rm -rf "$RUNNER_TEMP/pantry-at-lock" "$RUNNER_TEMP/overlay-at-lock"
+          go run ./lockcheckout --lock locks/seed-pass2.lock.hcl \
+            --pantry-dir "$RUNNER_TEMP/pantry-at-lock" --overlay-dir "$RUNNER_TEMP/overlay-at-lock"
+          "$(go -C "${{ github.workspace }}/tools/zpkb-plan" tool -n github.com/go-zpkg/zpkb/cmd/zpkb)" plan \
+            --lock locks/seed-pass2.lock.hcl \
+            --recipe-dir "$RUNNER_TEMP/pantry-at-lock" --overlay "$RUNNER_TEMP/overlay-at-lock" \
+            --overrides overrides
+
       # Pinned to a zpkb TAG, not @main: the closure it walks is zpkb's, so a
       # zpkb change must not redden an unrelated PR (go-zpkg/packages#480).
       # Bump it deliberately, together with seed/order.txt.

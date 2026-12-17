@@ -64,6 +64,10 @@ func main() {
 	order := fs.String("order", "seed/order.txt", "the seed build order")
 	builderTC := fs.String("builder-toolchain", "builder/toolchain.txt",
 		"the sovereign rootfs toolchain list; \"\" to check zpkb's alone")
+	lockPath := fs.String("lock", "", "also check this lock: pins satisfy the toolchain, build dependencies are pinned")
+	pantryDir := fs.String("pantry", "", "with --lock: the pantry's projects directory root (zpkb -recipe-dir)")
+	overlayDir := fs.String("overlay", "", "with --lock: the recipes overlay (zpkb -overlay)")
+	overridesDir := fs.String("overrides", "", "with --lock: the logical overrides directory (zpkb -overrides)")
 	if err := fs.Parse(os.Args[1:]); err != nil {
 		osExit(2)
 		return
@@ -78,7 +82,14 @@ func main() {
 		}
 		sources = append(sources, toolchainSource{*builderTC, specs})
 	}
-	osExit(run(*order, sources, os.Stdout, os.Stderr))
+	code := run(*order, sources, os.Stdout, os.Stderr)
+	if *lockPath != "" {
+		dirs := recipeDirs{overlay: *overlayDir, pantry: *pantryDir, overrides: *overridesDir}
+		if c := checkLock(*lockPath, sources, dirs, os.Stdout, os.Stderr); c > code {
+			code = c
+		}
+	}
+	osExit(code)
 }
 
 // toolchainSource is a list of pkgspecs and the name to blame when one of
