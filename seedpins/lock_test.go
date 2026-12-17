@@ -212,6 +212,7 @@ func TestMainChecksTheLock(t *testing.T) {
 
 	pantryDir := t.TempDir()
 	writeRecipe(t, pantryDir, "gnu.org/gawk")
+	writeRecipe(t, pantryDir, "perl.org")
 	order := writeOrder(t, "gnu.org/gawk@~5.3\nperl.org@~5.44\n")
 	run := func(lock string) int {
 		os.Args = []string{"seedpins", "--order", order, "--builder-toolchain", "",
@@ -219,10 +220,119 @@ func TestMainChecksTheLock(t *testing.T) {
 		main()
 		return got
 	}
-	if c := run(writeLock(t, pinLine("gnu.org/gawk", "5.3.2"))); c != 0 {
+	if c := run(writeLock(t, pinLine("gnu.org/gawk", "5.3.2"), pinLine("perl.org", "5.44.0"))); c != 0 {
 		t.Errorf("a good lock exited %d", c)
 	}
-	if c := run(writeLock(t, pinLine("gnu.org/gawk", "5.4.2"))); c != 1 {
+	if c := run(writeLock(t, pinLine("gnu.org/gawk", "5.4.2"), pinLine("perl.org", "5.44.0"))); c != 1 {
 		t.Errorf("the #600 lock exited %d, want 1", c)
+	}
+}
+
+// writeRecipeYAML puts a pantry recipe with a body of the test's own.
+func writeRecipeYAML(t *testing.T, root, proj, body string) {
+	t.Helper()
+	dir := filepath.Join(root, "projects", filepath.FromSlash(proj))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "package.yml"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+const recipeHead = "distributable:\n  url: https://example.com/x.tar.gz\nversions:\n  - 1.0.0\n"
+
+// go-zpkg-packages#601: a lock that pinned zlib.net 1.4 beside python.org, whose
+// recipe asks for =1.3.1, and cmake 4.5.1 beside libcxx.llvm.org, which builds
+// with cmake <3.29. Presence of the pin was all the gate read.
+func TestLockProblemsJudgesTheVersionsNotJustThePresence(t *testing.T) {
+	pantryDir := t.TempDir()
+	writeRecipeYAML(t, pantryDir, "python.org", recipeHead+"dependencies:\n  zlib.net: '=1.3.1'\nbuild:\n  script: make\n")
+	writeRecipeYAML(t, pantryDir, "libcxx.llvm.org", recipeHead+"build:\n  dependencies:\n    cmake.org: '>=3<3.29'\n  script: make\n")
+	writeRecipeYAML(t, pantryDir, "scoped.org", recipeHead+"build:\n  dependencies:\n    darwin:\n      cmake.org: '>=3<3.29'\n  script: make\n")
+	writeRecipe(t, pantryDir, "zlib.net")
+	writeRecipe(t, pantryDir, "cmake.org")
+	dirs := recipeDirs{pantry: pantryDir}
+	lock := func(kv ...string) []string {
+		got, err := lockProblems(artifact.Lock{Platform: "linux/x86-64", Pins: pins(kv...)}, nil, dirs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+
+	got := strings.Join(lock("python.org", "3.15.3", "zlib.net", "1.4", "libcxx.llvm.org", "23.1.8", "cmake.org", "4.5.1"), "\n")
+	for _, w := range []string{
+		`python.org 3.15.3: runtime dependency zlib.net "=1.3.1" is not satisfied by the pinned 1.4`,
+		`libcxx.llvm.org 23.1.8: build dependency cmake.org ">=3<3.29" is not satisfied by the pinned 4.5.1`,
+	} {
+		if !strings.Contains(got, w) {
+			t.Errorf("missing %q in:\n%s", w, got)
+		}
+	}
+	if g := lock("python.org", "3.15.3", "zlib.net", "1.3.1", "libcxx.llvm.org", "23.1.8", "cmake.org", "3.28.0"); len(g) != 0 {
+		t.Errorf("a satisfied lock was refused: %v", g)
+	}
+	// "cannot compare" must not read as "holds".
+	if g := lock("python.org", "3.15.3", "zlib.net", ""); len(g) != 1 {
+		t.Errorf("an unparseable pin: %v", g)
+	}
+	// A constraint scoped to darwin does not bind a linux lock.
+	if g := lock("scoped.org", "1.0.0", "cmake.org", "4.5.1"); len(g) != 0 {
+		t.Errorf("a darwin-only constraint refused a linux lock: %v", g)
+	}
+}
+
+// The python.org shape of #601: a standalone OVERLAY recipe (package.hcl) is
+// the recipe, and the pantry's own python.org, which asks for nothing, is not
+// consulted. The constraint that failed the lock lives only in the overlay.
+func TestLockProblemsReadsAStandaloneOverlayRecipe(t *testing.T) {
+	pantryDir, overlayDir := t.TempDir(), t.TempDir()
+	writeRecipeYAML(t, pantryDir, "python.org", recipeHead+"build:\n  script: make\n")
+	writeRecipe(t, pantryDir, "zlib.net")
+	dir := filepath.Join(overlayDir, "projects", "python.org")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	hcl := `summary   = "Python"
+license   = "Python-2.0"
+platforms = ["linux"]
+dependencies = {
+  "zlib.net" = "=1.3.1"
+}
+versions {
+  github = "python/cpython/tags"
+}
+distributable {
+  url = "https://example.com/Python-{{version.raw}}.tar.xz"
+}
+build {
+  script = "make"
+}
+`
+	if err := os.WriteFile(filepath.Join(dir, "package.hcl"), []byte(hcl), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := lockProblems(artifact.Lock{Platform: "linux/x86-64", Pins: pins("python.org", "3.15.3", "zlib.net", "1.4")}, nil, recipeDirs{pantry: pantryDir, overlay: overlayDir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || !strings.Contains(got[0], `runtime dependency zlib.net "=1.3.1" is not satisfied by the pinned 1.4`) {
+		t.Errorf("the overlay's constraint was not read: %v", got)
+	}
+}
+
+// A toolchain member the lock leaves out is a refusal: a pass injects it into
+// every build.
+func TestLockProblemsRefusesAnUnpinnedToolchainMember(t *testing.T) {
+	pantryDir := t.TempDir()
+	writeRecipe(t, pantryDir, "gnu.org/gawk")
+	sources := []toolchainSource{{"zpkb's base toolchain", []string{"gnu.org/gawk~5.3", "perl.org~5.44"}}}
+	got, err := lockProblems(artifact.Lock{Platform: "linux/x86-64", Pins: pins("gnu.org/gawk", "5.3.2")}, sources, recipeDirs{pantry: pantryDir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || !strings.Contains(got[0], "perl.org is not pinned") {
+		t.Errorf("an unpinned toolchain member: %v", got)
 	}
 }

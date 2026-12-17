@@ -353,6 +353,27 @@ jobs:
             --lock locks/seed-pass2.lock.hcl \
             --pantry "$RUNNER_TEMP/pantry" --overlay "$RUNNER_TEMP/overlay" --overrides overrides
 
+      # THE AUTHORITY. The step above is a cheap check; this one is the pass's
+      # own planner (`build.Runner.Plan`, the code behind `PLAN FAIL ... resolve
+      # deps`), run offline over the lock with the lock standing in for the
+      # seed registries. It lists EVERY failure and builds nothing. It judges
+      # the recipes at the commits the lock header names (pantry, overlay), so a
+      # later upstream change cannot redden it and a recipe the lock was written
+      # against cannot be missed. #601's lock fails it on three edges (zlib.net
+      # 1.4 vs python.org's =1.3.1; cmake 4.5.1 and python 3.15.3 vs
+      # libcxx.llvm.org's ceilings), which presence-only checks passed.
+      # tools/zpkb-plan pins a zpkb COMMIT that carries `plan` (go-zpkg/zpkb#625);
+      # move it to the release tag that contains it, and do not move it otherwise.
+      - name: the seed lock plans cleanly (pass 2's planner, offline)
+        run: |
+          rm -rf "$RUNNER_TEMP/pantry-at-lock" "$RUNNER_TEMP/overlay-at-lock"
+          go run ./lockcheckout --lock locks/seed-pass2.lock.hcl \
+            --pantry-dir "$RUNNER_TEMP/pantry-at-lock" --overlay-dir "$RUNNER_TEMP/overlay-at-lock"
+          "$(go -C "${{ github.workspace }}/tools/zpkb-plan" tool -n github.com/go-zpkg/zpkb/cmd/zpkb)" plan \
+            --lock locks/seed-pass2.lock.hcl \
+            --recipe-dir "$RUNNER_TEMP/pantry-at-lock" --overlay "$RUNNER_TEMP/overlay-at-lock" \
+            --overrides overrides
+
       # Pinned to a zpkb TAG, not @main: the closure it walks is zpkb's, so a
       # zpkb change must not redden an unrelated PR (go-zpkg/packages#480).
       # Bump it deliberately, together with seed/order.txt.

@@ -129,7 +129,22 @@ CI refuses a lock that gets either wrong: `seedpins --lock` (`ci.yml`, "the
 seed lock satisfies the toolchain and pins every build dependency") checks
 each pin against zpkb's base toolchain and `builder/toolchain.txt`, and each
 pinned project's build dependencies against the pins; its message names the
-root to add. `-overrides
+root to add. Presence is not enough: a pin can exist and still be the wrong
+version (go-zpkg/packages#601: zlib.net 1.4 beside python.org's `=1.3.1`;
+cmake 4.5.1 beside libcxx.llvm.org's `>=3<3.29`), so `seedpins` also judges
+every pinned dependency's VERSION against the constraint, at the pinned
+version of the dependent. Those are the cheap checks. The AUTHORITY is
+`zpkb plan --lock <lock> --recipe-dir <pantry> --overlay <overlay> --overrides overrides`,
+which runs the pass's own planner (`build.Runner.Plan`, the code behind
+`PLAN FAIL ... resolve deps`) offline, with the lock standing in for the seed
+registries, over every pin and every member of zpkb's base toolchain. It
+prints EVERY failure and exits 1 (2 on a usage error); it builds nothing and
+touches no network. It runs in `ci.yml` ("the seed lock plans cleanly") and as
+a step of the `preflight` job of `build.yml` when a `lock` is dispatched, so
+a lock a pass would refuse stops before any build job. It judges logical
+overrides, not patch overrides. A lock holds ONE version per project, so a
+dependent whose constraint excludes the pinned version is reported by edge,
+not solved (two versions need go-zpkg/bk#140). `-overrides
 overrides` is REQUIRED: every build step of this repository passes
 `--overrides overrides`, an override changes a recipe's dependencies and so its
 spec hash, and a lock written without it pins a different spec for the

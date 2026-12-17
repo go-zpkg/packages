@@ -17,9 +17,17 @@ package main
 //
 // So --lock refuses a lock where
 //
-//	(i)  a pin does not satisfy a constraint of zpkb's base toolchain or of
-//	     builder/toolchain.txt (read, never copied), or
-//	(ii) a build dependency declared by a pinned project's recipe is not pinned.
+//	(i)  a constrained member of zpkb's base toolchain or of
+//	     builder/toolchain.txt (read, never copied) is not pinned, or is pinned
+//	     to a version its constraint refuses, or
+//	(ii) a build dependency declared by a pinned project's recipe is not pinned,
+//	     or a runtime or build dependency it names is pinned to a version the
+//	     constraint, reduced at the project's PINNED version, refuses.
+//
+// These are the cheap checks. The authority is `zpkb plan --lock`, which runs
+// pass 2's own planner (build.Runner.Plan) over the lock offline and lists every
+// failure; CI runs both, and this one needs no recipe checkout of its own beyond
+// the two the lock header names.
 //
 // (ii) reads recipes as zpkb's closure walk does: a standalone overlay recipe
 // alone, otherwise the overlay's fragment and the pantry's recipe with the
@@ -65,6 +73,10 @@ func lockProblems(l artifact.Lock, sources []toolchainSource, dirs recipeDirs) (
 		for _, proj := range sortedKeys(cons) {
 			ver, ok := pins[proj]
 			if !ok {
+				// A pass injects the toolchain into every build: a member the
+				// lock leaves out is one it fetches by the newest version.
+				wrong = append(wrong, fmt.Sprintf("  %s is not pinned and %s asks for %q",
+					proj, src.name, proj+cons[proj]))
 				continue
 			}
 			if !build.VersionConstraintAllows(cons[proj], ver) {
@@ -92,10 +104,27 @@ func lockProblems(l artifact.Lock, sources []toolchainSource, dirs recipeDirs) (
 		}
 		missing := map[string]bool{}
 		for _, rec := range recs {
-			for _, ds := range build.DepSpecs(build.BuildDeps(rec), tgt) {
-				if dep := build.SpecProject(ds); dep != proj {
-					if _, ok := pins[dep]; !ok {
-						missing[dep] = true
+			// Reduced at the PINNED version of proj, as a build reads them,
+			// runtime and build alike; a dependency the pin does not satisfy
+			// is refused by edge.
+			for _, k := range []struct {
+				name string
+				deps map[string]any
+			}{{"runtime", rec.Dependencies}, {"build", build.BuildDeps(rec)}} {
+				reduced := build.ReduceDepsAt(k.deps, tgt, pins[proj])
+				for _, dep := range sortedKeys(reduced) {
+					cons := reduced[dep]
+					dv, ok := pins[dep]
+					switch {
+					case dep == proj:
+					case !ok:
+						if k.name == "build" {
+							missing[dep] = true
+						}
+					case cons == "" || cons == "*":
+					case artifact.ParseVer(dv).Raw == "" || !artifact.ParseVer(dv).Satisfies(cons):
+						wrong = append(wrong, fmt.Sprintf("  %s %s: %s dependency %s %q is not satisfied by the pinned %s",
+							proj, pins[proj], k.name, dep, cons, dv))
 					}
 				}
 			}

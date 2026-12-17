@@ -141,7 +141,7 @@ func zpkbPinProblems(pins map[string]string) []string {
 // 14 → 20 with wfaudit --fix: the invocations that ran `@main` (catalogue,
 // ci.yml's advisories and overrides, darwin, reproduce, sonames, vulnscan) are
 // pinned now and counted.
-const zpkbPinsExpected = 20
+const zpkbPinsExpected = 21
 
 func TestEveryPinnedFactoryCanRecordABuildIdentity(t *testing.T) {
 	pins, problems, err := zpkbPinVersions(".")

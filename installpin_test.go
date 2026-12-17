@@ -48,7 +48,7 @@ import (
 // It counts every `go -C tools/<name> install|tool -n <pkg>` of every workflow:
 // build 4, catalogue 1, ci 7, darwin 3, fromscratch 1, reproduce 3, sonames 2,
 // sovereign 4, vulnscan 2, wasip1-c 3, windows-c 3, windows-rust 2, windows 2.
-const installPinsExpected = 37
+const installPinsExpected = 38
 
 type installPin struct {
 	file    string

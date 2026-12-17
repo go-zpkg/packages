@@ -266,6 +266,25 @@ jobs:
           zpkb="$(go -C "$GITHUB_WORKSPACE/tools/zpkb" tool -n github.com/go-zpkg/zpkb/cmd/zpkb)"
           go run ./toolchainpreflight --zpkb "$zpkb" --pantry pantry --overlay overlay \
             --overrides overrides
+      # ⛔ A lock a pass would refuse stops HERE, before any build job. Pass 2d
+      # (run 49820948507) failed 44 of 44 on a lock whose pins the recipes' own
+      # constraints refuse, and go-zpkg/packages#601's regenerated lock had
+      # three more (zlib.net 1.4 beside python.org's =1.3.1, cmake 4.5.1 and
+      # python 3.15.3 beside libcxx.llvm.org's ceilings). `zpkb plan` is the
+      # pass's own planner (`build.Runner.Plan`) run offline over the lock, the
+      # lock standing in for the seed registries: no network, no build, and
+      # EVERY failure listed, not the first. It reads the recipes cloned above,
+      # the ones `build` clones. Only a dispatch with a `lock` is judged.
+      # tools/zpkb-plan pins a zpkb COMMIT that carries `plan` (go-zpkg/zpkb#625);
+      # move it to the release tag that contains it, and delete this side module
+      # when tools/zpkb passes that tag.
+      - name: the lock plans cleanly (the pass's planner, offline)
+        if: ${{ github.event.inputs.lock != '' }}
+        env:
+          IN_LOCK: ${{ github.event.inputs.lock }}
+        run: |
+          zpkb="$(go -C "$GITHUB_WORKSPACE/tools/zpkb-plan" tool -n github.com/go-zpkg/zpkb/cmd/zpkb)"
+          "$zpkb" plan --lock "$IN_LOCK" --recipe-dir pantry --overlay overlay --overrides overrides
       # Which lane the dispatch publishes through (none, lan or hosted): the
       # `publish` job is skipped unless it is `hosted`, so a smoke run against
       # the LAN registry does not start forty empty hosted legs.
