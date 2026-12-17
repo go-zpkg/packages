@@ -359,11 +359,13 @@ jobs:
       # seed registries. It lists EVERY failure and builds nothing. It judges
       # the recipes at the commits the lock header names (pantry, overlay), so a
       # later upstream change cannot redden it and a recipe the lock was written
-      # against cannot be missed. #601's lock fails it on three edges (zlib.net
-      # 1.4 vs python.org's =1.3.1; cmake 4.5.1 and python 3.15.3 vs
-      # libcxx.llvm.org's ceilings), which presence-only checks passed.
-      # tools/zpkb-plan pins a zpkb COMMIT that carries `plan` (go-zpkg/zpkb#625);
-      # move it to the release tag that contains it, and do not move it otherwise.
+      # against cannot be missed. An earlier lock of this PR failed it on three
+      # edges (zlib.net 1.4 vs python.org's =1.3.1; cmake 4.5.1 and python
+      # 3.15.3 vs libcxx.llvm.org's ceilings), which presence-only checks passed;
+      # the next one pinned versions no sha256 covers, which `plan` refuses
+      # since zpkb v0.151.0 (go-zpkg/zpkb#626).
+      # tools/zpkb-plan pins a zpkb release TAG; move it deliberately, together
+      # with a regenerated lock, never to @main.
       - name: the seed lock plans cleanly (pass 2's planner, offline)
         run: |
           rm -rf "$RUNNER_TEMP/pantry-at-lock" "$RUNNER_TEMP/overlay-at-lock"
