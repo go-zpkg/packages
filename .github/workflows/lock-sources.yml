@@ -31,6 +31,10 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
+      - name: Refuse a lock path that is not locks/<name>.lock.hcl
+        env:
+          LOCK: ${{ inputs.lock }}
+        run: go run ./lockregen --validate-only --lock "$LOCK"
       - name: Install zpkb
         run: GOBIN="$RUNNER_TEMP/bin" go install github.com/go-zpkg/zpkb/cmd/zpkb@v0.157.0
       - name: Check out the pantry and overlay at the commits the lock names
@@ -44,5 +48,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: lock-sources
-          path: ${{ runner.temp }}/out/
+          path: |
+            ${{ runner.temp }}/out/*.lock.hcl
+            ${{ runner.temp }}/out/*.lock.hcl.sources
           if-no-files-found: error
