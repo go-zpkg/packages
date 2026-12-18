@@ -1,0 +1,148 @@
+package main
+
+import (
+	"bytes"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func summary(n, s, f, a string) string {
+	return "closure: " + n + " project(s); " + s + " standalone in the overlay, " + f + " fragment(s), " + a + " absent from it\n"
+}
+
+func fake(out, errOut string, err error) closureRunner {
+	return func(string, []string) (string, string, error) { return out, errOut, err }
+}
+
+func TestJudgeSet(t *testing.T) {
+	names := []string{"curl.se", "gnu.org/make@~4"}
+	cases := []struct {
+		name string
+		run  closureRunner
+		want string // substring of the refusal, "" = pass
+	}{
+		{"pass", fake(summary("56", "56", "0", "0"), "", nil), ""},
+		{"fragment", fake(summary("56", "55", "1", "0"), "", nil), "BOOTSTRAP-NOT-STANDALONE"},
+		{"absent", fake(summary("56", "55", "0", "1"), "", nil), "BOOTSTRAP-NOT-STANDALONE"},
+		{"standalone short", fake(summary("56", "50", "0", "0"), "", nil), "BOOTSTRAP-NOT-STANDALONE"},
+		{"zero projects", fake(summary("0", "0", "0", "0"), "", nil), "BOOTSTRAP-CLOSURE-EMPTY"},
+		{"closure smaller than list", fake(summary("1", "1", "0", "0"), "", nil), "BOOTSTRAP-CLOSURE-SHORT"},
+		{"unparsable", fake("hello\n", "", nil), "BOOTSTRAP-OUTPUT-UNPARSABLE"},
+		{"empty output", fake("", "", nil), "BOOTSTRAP-OUTPUT-UNPARSABLE"},
+		{"two lines", fake(summary("56", "56", "0", "0")+summary("56", "56", "0", "0"), "", nil), "BOOTSTRAP-OUTPUT-UNPARSABLE"},
+		{"zpkb fails", fake("", "boom", errors.New("exit status 1")), "BOOTSTRAP-ZPKB-FAILED"},
+		{"zpkb fails but printed a clean line", fake(summary("56", "56", "0", "0"), "", errors.New("exit status 1")), "BOOTSTRAP-ZPKB-FAILED"},
+	}
+	for _, c := range cases {
+		got := judgeSet("linux/x86-64", names, c.run)
+		if c.want == "" && got != "" || c.want != "" && !strings.Contains(got, c.want) {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+	if got := judgeSet("p", nil, fake(summary("56", "56", "0", "0"), "", nil)); !strings.Contains(got, "BOOTSTRAP-LIST-EMPTY") {
+		t.Errorf("empty list: %q", got)
+	}
+}
+
+const lockText = `lock {
+  roots = ["curl.se@=8.24.0", "gnu.org/gawk@~5.3"]
+}
+`
+
+func write(t *testing.T, dir, name, body string) string {
+	t.Helper()
+	p := filepath.Join(dir, name)
+	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestReadRecipeList(t *testing.T) {
+	d := t.TempDir()
+	got, err := readRecipeList(write(t, d, "a.txt", "# c\ncurl.se # x\n\ngnu.org/make go.dev\n"))
+	if err != nil || strings.Join(got, ",") != "curl.se,gnu.org/make,go.dev" {
+		t.Fatalf("%v %v", got, err)
+	}
+	if _, err := readRecipeList(write(t, d, "e.txt", "# only a comment\n")); err == nil {
+		t.Error("an empty list must be refused")
+	}
+	if _, err := readRecipeList(filepath.Join(d, "missing")); err == nil {
+		t.Error("a missing list must be refused")
+	}
+}
+
+func TestRealLockHasRoots(t *testing.T) {
+	roots, err := readLockRoots("../locks/seed-pass2.lock.hcl")
+	if err != nil || len(roots) == 0 {
+		t.Fatalf("%v %v", roots, err)
+	}
+	list, err := readRecipeList("../seed/pass1-recipes.txt")
+	if err != nil || len(list) < 27 {
+		t.Fatalf("%v %v", list, err)
+	}
+}
+
+func TestJudgeAllFailsClosed(t *testing.T) {
+	d := t.TempDir()
+	pass1 := write(t, d, "p1.txt", "curl.se\n")
+	empty := write(t, d, "p0.txt", "# nothing\n")
+	good := fake(summary("100", "100", "0", "0"), "", nil)
+	lock := "../locks/seed-pass2.lock.hcl"
+
+	if p := judgeAll(pass1, lock, []string{"a", "b"}, good); len(p) != 0 {
+		t.Errorf("clean run refused: %v", p)
+	}
+	if p := judgeAll(empty, lock, []string{"a"}, good); len(p) != 1 || !strings.Contains(p[0], "BOOTSTRAP-LIST-UNREAD") {
+		t.Errorf("empty pass-1 list: %v", p)
+	}
+	if p := judgeAll(pass1, filepath.Join(d, "nolock"), []string{"a"}, good); len(p) != 1 || !strings.Contains(p[0], "BOOTSTRAP-LIST-UNREAD") {
+		t.Errorf("missing lock: %v", p)
+	}
+	if p := judgeAll(pass1, lock, nil, good); len(p) != 1 || !strings.Contains(p[0], "BOOTSTRAP-NO-PLATFORM") {
+		t.Errorf("no platform: %v", p)
+	}
+	// two sets x two platforms, all dirty -> four refusals, each naming set and platform
+	bad := fake(summary("100", "99", "1", "0"), "", nil)
+	p := judgeAll(pass1, lock, []string{"a", "b"}, bad)
+	if len(p) != 4 {
+		t.Fatalf("want 4 refusals, got %v", p)
+	}
+	if !strings.Contains(p[0], "pass 1") || !strings.Contains(p[0], " on a:") {
+		t.Errorf("refusal does not name set and platform: %q", p[0])
+	}
+}
+
+func TestCommand(t *testing.T) {
+	var out, errb bytes.Buffer
+	if code := run(nil, &out, &errb); code != 1 {
+		t.Errorf("missing flags: exit %d", code)
+	}
+	out.Reset()
+	errb.Reset()
+	d := t.TempDir()
+	// zpkb that does not exist: every set refused, exit 3.
+	args := []string{"--zpkb", filepath.Join(d, "nozpkb"), "--pass1", "../seed/pass1-recipes.txt",
+		"--lock", "../locks/seed-pass2.lock.hcl", "--pantry", d, "--overlay", d, "--platform", "linux/x86-64"}
+	if code := run(args, &out, &errb); code != exitRefused {
+		t.Errorf("exit %d, want %d; stderr %s", code, exitRefused, errb.String())
+	}
+	if !strings.Contains(errb.String(), "BOOTSTRAP-ZPKB-FAILED") {
+		t.Errorf("cause not named: %s", errb.String())
+	}
+}
+
+func TestPass1ListIsWired(t *testing.T) {
+	b, err := os.ReadFile("../.github/workflows/ci.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []string{"./standalonegate", "seed/pass1-recipes.txt", "locks/seed-pass2.lock.hcl"} {
+		if !strings.Contains(string(b), w) {
+			t.Errorf("ci.yml no longer runs the standalone gate: %q missing", w)
+		}
+	}
+}

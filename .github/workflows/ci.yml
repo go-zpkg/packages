@@ -376,6 +376,19 @@ jobs:
             --recipe-dir "$RUNNER_TEMP/pantry-at-lock" --overlay "$RUNNER_TEMP/overlay-at-lock" \
             --overrides overrides
 
+      # No bootstrap recipe may be read from pkgxdev/pantry (go-zpkg/packages#431).
+      # zpkb judges, `--require-standalone`: every project of the build closure
+      # of the pass-1 list (seed/pass1-recipes.txt, the list the dispatch reads)
+      # and of pass 2's lock roots must have a recipe of OUR OWN in the overlay.
+      # Three platforms. Fails closed: an empty list, a zpkb that fails or an
+      # output it cannot parse is a refusal naming its cause.
+      - name: the bootstrap closure is 100% standalone in our overlay
+        run: |
+          go run ./standalonegate \
+            --zpkb "$(go -C "${{ github.workspace }}/tools/zpkb-v0.153.0" tool -n github.com/go-zpkg/zpkb/cmd/zpkb)" \
+            --pass1 seed/pass1-recipes.txt --lock locks/seed-pass2.lock.hcl \
+            --pantry "$RUNNER_TEMP/pantry" --overlay "$RUNNER_TEMP/overlay" --overrides overrides
+
       # Pinned to a zpkb TAG, not @main: the closure it walks is zpkb's, so a
       # zpkb change must not redden an unrelated PR (go-zpkg/packages#480).
       # Bump it deliberately, together with seed/order.txt.
