@@ -142,6 +142,13 @@ refuses it, naming the tag. To get going: dispatch with `source_mirror` blank
 or set to another registry, or have the operator delete that tag from
 `seed-sources/sources` on the zot. The ACL is not changed.
 
+**Regenerating on a runner.** The `lock-sources` workflow (`workflow_dispatch`,
+input `lock`) does the steps below on a GitHub-hosted runner, which reads
+ftp.gnu.org directly: it checks out the pantry and overlay at the lock header's
+commits (`lockcheckout`), runs `zpkb lock -sources` with the header's roots
+(`lockregen`), and uploads the `.hcl` and `.hcl.sources` as the `lock-sources`
+artifact. It pushes nothing; commit the two files from the artifact.
+
 **Regenerating the lock.** Run
 `zpkb lock -sources -o locks/seed-pass2.lock.hcl -recipe-dir <pantry> -overlay <recipes checkout> -overrides overrides <roots…>`
 with the pantry commit and overlay commit the lock header names. `<roots…>`
