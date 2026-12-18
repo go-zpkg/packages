@@ -837,19 +837,39 @@ jobs:
       # Persistent namespace `seed-sources`: `seed-*` is the one glob the zot
       # lets anonymous users CREATE but never UPDATE (inputcheck lanWriteGlob),
       # and a content-addressed store never updates. Reads need no write.
-      # An explicit `source_mirror` input wins; an unreachable zot is not an
-      # error — the pass downloads from upstream, as before. ghcr is not used.
+      # On a seed pass the store REPLACES the `source_mirror` default (ghcr,
+      # which answers 403 to the runner for the sources repository). A
+      # `source_mirror` dispatched with any other value wins, and so does a
+      # blank one on a dispatch (= keep nothing): that is also the way out when
+      # a poisoned tag makes every pass fail (see builder/README.md). An
+      # unreachable zot is not an error — the pass downloads from upstream, as
+      # before — but it is said loudly. The probe takes 401 as "answers": a zot
+      # that wants credentials for /v2/ still serves anonymous reads of blobs.
       - name: point at the LAN source store if it answers
         if: env.SEED_DIST != '' || env.SEED_FROM != ''
         env:
           MATRIX_PLATFORM: ${{ matrix.platform }}
+          IN_SOURCE_MIRROR: ${{ github.event.inputs.source_mirror }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
-          if lan=$(go run ./inputcheck --lan-registry "$MATRIX_PLATFORM" 2>/dev/null) && curl -fsS -m 3 "http://$lan/v2/" >/dev/null 2>&1; then
-            echo "source store answers — pinned sources are read from it and filled into it"
-            echo "SOURCE_STORE=oci://http://$lan/seed-sources" >> "$GITHUB_ENV"
-          else
-            echo "::warning::no LAN source store on this runner — sources come straight from upstream"
+          if [ "$IN_SOURCE_MIRROR" != "oci://ghcr.io/go-zpkg" ] && { [ -n "$IN_SOURCE_MIRROR" ] || [ "$EVENT_NAME" = workflow_dispatch ]; }; then
+            echo "source_mirror was set by hand ('$IN_SOURCE_MIRROR'): the LAN source store is not used"
+            exit 0
           fi
+          if ! lan=$(go run ./inputcheck --lan-registry "$MATRIX_PLATFORM" 2>/dev/null); then
+            echo "::warning::no LAN registry is known for $MATRIX_PLATFORM — sources come straight from upstream"
+            exit 0
+          fi
+          code=$(curl -sS -o /dev/null -m 3 -w '%{http_code}' "http://$lan/v2/" 2>/dev/null || true)
+          case "$code" in
+            200|401)
+              echo "source store answers ($code) — pinned sources are read from it and filled into it"
+              echo "SOURCE_STORE=oci://http://$lan/seed-sources" >> "$GITHUB_ENV"
+              ;;
+            *)
+              echo "::warning::LAN source store http://$lan/v2/ answered '$code' — sources come straight from upstream"
+              ;;
+          esac
 
       - name: stage the sovereign rootfs
         if: env.SOVEREIGN_ON == '1'
@@ -1220,7 +1240,7 @@ jobs:
           GLIBC: ${{ github.event.inputs.glibc }}
           MIRROR_FROM: ${{ github.event.inputs.mirror_from }}
           REQUIRE_ORIGIN: ${{ github.event.inputs.require_origin }}
-          SOURCE_MIRROR: ${{ github.event.inputs.source_mirror || env.SOURCE_STORE }}
+          SOURCE_MIRROR: ${{ env.SOURCE_STORE || github.event.inputs.source_mirror }}
           # TRUST FOR THE SOURCE ONLY: the validated key list, passed below as
           # `--source-trust` to the one command that verifies the source. It is
           # deliberately NOT ZPKG_EXTRA_TRUSTED_KEYS, so no install, test or
