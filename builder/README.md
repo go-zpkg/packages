@@ -121,13 +121,26 @@ persistent repository `seed-sources/sources` (tags `sha256-<hex>`). Namespace
 create but never update (`lanWriteGlob`, `LAN-NAMESPACE-DENIED` above), and a
 content-addressed store never updates. The `point at the LAN source store`
 step of `build.yml` sets `SOURCE_STORE` when the zot answers, and the build
-passes it as `SOURCE_MIRROR` (an explicit `source_mirror` input wins): zpkb
-reads a pinned source from the store before the network, re-hashes it against
-the pin (a mismatch is a refusal, not a re-download), and fills the store after
-a download. An unreachable zot is a warning, never a failure. ghcr is not used
-(`go-zpkg/sources` answers 403 to the runner). Reading needs a zpkb that
-carries `fetch.Store` (go-zpkg/zpkb, source-store branch); older pins only fill
-the store.
+passes it as `SOURCE_MIRROR`. On a seed pass the store replaces the
+`source_mirror` default (ghcr); a `source_mirror` dispatched with any other
+value wins, and so does a blank one on a dispatch (keep nothing). The scripted
+dispatches (`seed/dispatch-seed.sh`, `seed/dispatch-gen1.sh`) do NOT pass
+`source_mirror`, so they leave the store on; to skip it, dispatch by hand with
+`source_mirror` blank. zpkb reads a
+pinned source from the store before the network, re-hashes it against the pin
+(a mismatch is a refusal, not a re-download), and fills the store after a
+download. An unreachable zot is a warning, never a failure; the probe takes a
+401 from `/v2/` as "answers" and prints any other status. ghcr is not the store
+(`go-zpkg/sources` answers 403 to the runner). Pass 2 already reads the store
+(`zpkb sources --from`, zpkb v0.153.0); pass 1's read-through needs a zpkb that
+carries `fetch.Store` (go-zpkg/zpkb#127), older pins only fill the store.
+
+*A poisoned tag.* The namespace is anonymous create-only, so a LAN host can
+create the tag `sha256-<hex>` first with other bytes. Nothing is ever
+substituted (the digest is checked), but every pass that needs that source then
+refuses it, naming the tag. To get going: dispatch with `source_mirror` blank
+or set to another registry, or have the operator delete that tag from
+`seed-sources/sources` on the zot. The ACL is not changed.
 
 **Regenerating the lock.** Run
 `zpkb lock -sources -o locks/seed-pass2.lock.hcl -recipe-dir <pantry> -overlay <recipes checkout> -overrides overrides <roots…>`
