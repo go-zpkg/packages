@@ -40,5 +40,4 @@ exec gh workflow run build.yml --repo go-zpkg/packages --ref "$ref" \
   -f seed_dist=oci://127.0.0.1:5000/seed \
   -f sovereign=1 \
   -f max_versions=1 \
-  -f source_mirror= \
   -f force="${FORCE:-1}"

@@ -123,7 +123,10 @@ content-addressed store never updates. The `point at the LAN source store`
 step of `build.yml` sets `SOURCE_STORE` when the zot answers, and the build
 passes it as `SOURCE_MIRROR`. On a seed pass the store replaces the
 `source_mirror` default (ghcr); a `source_mirror` dispatched with any other
-value wins, and so does a blank one on a dispatch (keep nothing). zpkb reads a
+value wins, and so does a blank one on a dispatch (keep nothing). The scripted
+dispatches (`seed/dispatch-seed.sh`, `seed/dispatch-gen1.sh`) do NOT pass
+`source_mirror`, so they leave the store on; to skip it, dispatch by hand with
+`source_mirror` blank. zpkb reads a
 pinned source from the store before the network, re-hashes it against the pin
 (a mismatch is a refusal, not a re-download), and fills the store after a
 download. An unreachable zot is a warning, never a failure; the probe takes a
