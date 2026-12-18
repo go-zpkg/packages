@@ -350,3 +350,29 @@ func TestLockProblemsRefusesAnUnpinnedToolchainMember(t *testing.T) {
 		t.Errorf("an unpinned toolchain member: %v", got)
 	}
 }
+
+// A constraint check that cannot judge (unreadable pinned version, constraint
+// outside the grammar) is a refusal naming the source and the project, never a
+// pass (zpkb's VersionConstraintHolds fails closed).
+func TestLockProblemsRefusesWhatTheConstraintCheckCannotJudge(t *testing.T) {
+	pantryDir := t.TempDir()
+	writeRecipe(t, pantryDir, "gnu.org/gawk")
+	dirs := recipeDirs{pantry: pantryDir}
+	for name, c := range map[string]struct {
+		ver  string
+		spec string
+	}{
+		"unreadable pinned version":  {"not-a-version", "gnu.org/gawk~5.3"},
+		"constraint outside grammar": {"5.3.2", "gnu.org/gawk~5.x.y!"},
+	} {
+		l := artifact.Lock{Platform: "linux/x86-64", Pins: pins("gnu.org/gawk", c.ver)}
+		_, err := lockProblems(l, []toolchainSource{{"judge list", []string{c.spec}}}, dirs)
+		if err == nil {
+			t.Errorf("%s: accepted", name)
+			continue
+		}
+		if !strings.Contains(err.Error(), "judge list") || !strings.Contains(err.Error(), "gnu.org/gawk") {
+			t.Errorf("%s: error %q names neither the source nor the project", name, err)
+		}
+	}
+}

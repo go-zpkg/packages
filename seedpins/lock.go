@@ -79,7 +79,12 @@ func lockProblems(l artifact.Lock, sources []toolchainSource, dirs recipeDirs) (
 					proj, src.name, proj+cons[proj]))
 				continue
 			}
-			if !build.VersionConstraintAllows(cons[proj], ver) {
+			holds, err := build.VersionConstraintHolds(cons[proj], ver)
+			if err != nil {
+				// An entry the check cannot judge is not a pass.
+				return nil, fmt.Errorf("%s: constraint of %s on pin %s: %w", src.name, proj, ver, err)
+			}
+			if !holds {
 				wrong = append(wrong, fmt.Sprintf("  %s is pinned to %s and %s asks for %q",
 					proj, ver, src.name, proj+cons[proj]))
 			}
