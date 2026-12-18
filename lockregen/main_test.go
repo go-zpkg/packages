@@ -59,6 +59,11 @@ func TestRunRefusals(t *testing.T) {
 			if got := run(tc.args, &out, &errb); got != tc.code || !strings.Contains(errb.String(), tc.want) {
 				t.Fatalf("code %d, stderr %q; want %d and %q", got, errb.String(), tc.code, tc.want)
 			}
+			// A flag error stops there: it is not followed by the
+			// "required" refusal of a run that went on.
+			if name == "bad flag" && strings.Contains(errb.String(), "are required") {
+				t.Fatalf("a bad flag went on to the required-flags check: %q", errb.String())
+			}
 		})
 	}
 }
