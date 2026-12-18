@@ -583,14 +583,14 @@ jobs:
         if: matrix.slug == 'linux-x86-64' && matrix.container == ''
         run: go run ./glibcfloor 2.41
 
-      # OUR pkgx, not upstream's. Upstream resolves dependencies from its own
+      # OUR zpkx, not upstream's pkgx. Upstream resolves dependencies from its own
       # bundled pantry, so neither overrides/ nor ZPKG_RECIPES_OVERLAY reaches it:
       # zpkb passes `+perl.org~5.42` (the pin texinfo's XS modules need) and
       # upstream intersects it with ITS idea of openssl's `perl.org: 5`, answering
       # "no intersection possible for perl.org" — with no way to correct the
       # recipe it was reading. Ours honours the overlay, resolves from our signed
       # registry, and is the runtime we actually ship.
-      - name: install pkgx (zpkb sources its toolchain via `pkgx +deps`)
+      - name: install zpkx (zpkb sources its toolchain via `zpkx +deps`)
         run: |
           # CGO_ENABLED=0: this same binary is copied INTO the sovereign rootfs,
           # which has no system libc. Built against the runner's glibc it cannot
@@ -606,7 +606,7 @@ jobs:
 
       - name: install zpkb
         run: |
-          # Static for the same reason as pkgx: zpkb is installed into the rootfs.
+          # Static for the same reason as zpkx: zpkb is installed into the rootfs.
           # A tag, like zpkx above; the version go.mod links.
           CGO_ENABLED=0 go -C "${{ github.workspace }}/tools/zpkb-v0.153.0" install github.com/go-zpkg/zpkb/cmd/zpkb
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"

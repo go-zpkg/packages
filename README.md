@@ -218,7 +218,7 @@ commented out since 2026-08-12 to leave the runners free for targeted jobs, and 
 identical, platform-agnostic `zpkb factory` (which also writes a pkgx dist tree, uploaded
 as a `dist-*` artifact for the Pages mirror). Auth to ghcr uses the workflow's **native
 `GITHUB_TOKEN`** (`permissions.packages: write`) — no long-lived PAT to rotate. Each
-run installs pkgx (zpkb sources its own toolchain via `zpkx +deps`) and zpkb, clones the
+run installs zpkx (zpkb sources its own toolchain via `zpkx +deps`) and zpkb, clones the
 pantry, then runs `zpkb factory` — one pure-Go command (no bash, no curl/jq, no `git apply`), which:
 
 - expands the requested projects to their **topologically-ordered runtime-dependency
@@ -729,7 +729,7 @@ of them is an answer.
 
 ### How the lanes bootstrap their tools, and why it is one line per workflow
 
-Every publishing lane starts by installing `zpkb`, `pkgx` or `pkgm` from source,
+Every publishing lane starts by installing `zpkb`, `zpkx` or `zpkm` from source,
 and all of them need the *current* `main` rather than whatever a module proxy
 has cached — a catalogue or an artifact built by an old `zpkb` is the one thing these
 jobs must not publish.

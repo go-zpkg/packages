@@ -157,3 +157,48 @@ func TestEveryPublisherRefusesABlankAndGoPkgxBeforeItPublishes(t *testing.T) {
 		}
 	}
 }
+
+// pkgx is upstream's program and `pkgx` is dead for us: what we install and run
+// is zpkx (and zpkb, zpkm). A step called "install pkgx" that installs
+// github.com/go-zpkg/zpkx survived the rename in build.yml and darwin.yml, and
+// said the opposite of what it did. A step name that contains "pkgx" must say
+// outright that it means upstream's, the pantry, or go-pkgx.
+var pkgxInStepName = regexp.MustCompile(`(?i)pkgx`)
+
+var pkgxStepNameMeansUpstream = regexp.MustCompile(`(?i)upstream|pantry|go-pkgx`)
+
+// stalePkgxStepNames are the workflows that still name pkgx in a step and are
+// not yet renamed: windows-proof.yml checks out go-zpkg/pkgx (a redirect to
+// zpkx) and builds `pkgx.exe`, so renaming its steps means changing what it
+// runs, which a wording pass cannot verify. Each entry is a debt, not a licence.
+//
+// ci.yml's "no workflow asks pkgx for a pkgs verb" runs ./verbcheck, a gate whose
+// subject IS the old spelling, so its name has to say it.
+var stalePkgxStepNames = map[string]bool{
+	"windows-proof.yml":                             true,
+	"ci.yml: no workflow asks pkgx for a pkgs verb": true,
+}
+
+func TestNoWorkflowStepIsNamedPkgxForOurOwnTool(t *testing.T) {
+	files, _ := filepath.Glob(".github/workflows/*.yml")
+	if len(files) < 10 {
+		t.Fatalf("only %d workflows read: the scan is blind", len(files))
+	}
+	steps := 0
+	for _, f := range files {
+		w := loadWorkflow(t, f)
+		for _, s := range w.steps() {
+			steps++
+			if !pkgxInStepName.MatchString(s.Name) || pkgxStepNameMeansUpstream.MatchString(s.Name) {
+				continue
+			}
+			if stalePkgxStepNames[filepath.Base(f)] || stalePkgxStepNames[filepath.Base(f)+": "+s.Name] {
+				continue
+			}
+			t.Errorf("%s: step %q names pkgx; our tool is zpkx/zpkb/zpkm (name upstream, pantry or go-pkgx explicitly if that is what it means)", f, s.Name)
+		}
+	}
+	if steps < 100 {
+		t.Errorf("only %d steps read: the scan is blind", steps)
+	}
+}

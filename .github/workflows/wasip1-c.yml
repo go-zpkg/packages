@@ -111,7 +111,7 @@ jobs:
         run: go run ./inputcheck
       - uses: bytecodealliance/actions/wasmtime/setup@9152e710e9f7182e4c29ad218e4f335a7b203613 # v1
       # The host's only jobs: run three static Go binaries and hold a namespace.
-      - name: build zpkb, pkgx and pkgm (static)
+      - name: build zpkb, zpkx and zpkm (static)
         # ⛔ zpkb MUST BE >= v0.50.0 HERE, and that is a hard requirement rather
         # than hygiene: this lane's recipes are `package.hcl`, and `zpkb build
         # --recipe` read every path as YAML until v0.50.0 (go-zpkg/zpkb#389).

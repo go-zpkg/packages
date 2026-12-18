@@ -46,7 +46,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with: { go-version: '1.27.5' }
-      - name: build zpkb, pkgx and pkgm (static)
+      - name: build zpkb, zpkx and zpkm (static)
         # Pinned rather than @main because this lane publishes.
         run: |
           # ⛔ v0.58.0 IS THE FLOOR FOR THIS LANE, not a routine bump. Below it,
