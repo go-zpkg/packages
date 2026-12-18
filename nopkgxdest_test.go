@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -177,7 +178,25 @@ var pkgxStepNameMeansUpstream = regexp.MustCompile(`(?i)upstream|pantry|go-pkgx`
 
 // runsOurTool: the step installs, builds or invokes one of go-zpkg/zpkx, zpkb,
 // zpkm.
-var runsOurTool = regexp.MustCompile(`go-zpkg/zpk[a-z]`)
+// go-zpkg/pkgx is the old name of zpkx and redirects to it.
+var runsOurTool = regexp.MustCompile(`go-zpkg/(zpk[a-z]|pkgx)`)
+
+// stepText is everything a step can hand our tool through: run, uses, with
+// and env (a module path moved into env: or with: must not escape the gate).
+func stepText(s wfStep, jobEnv map[string]any) string {
+	var b strings.Builder
+	b.WriteString(s.Run + "\n" + s.Uses + "\n")
+	for k, v := range s.Env {
+		b.WriteString(k + "=" + v + "\n")
+	}
+	for k, v := range s.With {
+		fmt.Fprintf(&b, "%s=%v\n", k, v)
+	}
+	for k, v := range jobEnv {
+		fmt.Fprintf(&b, "%s=%v\n", k, v)
+	}
+	return b.String()
+}
 
 // stalePkgxNames are the exact names that may still say pkgx, each keyed
 // "file: name" with its reason. Each entry is a debt, not a licence.
@@ -243,7 +262,7 @@ func TestNoWorkflowStepIsNamedPkgxForOurOwnTool(t *testing.T) {
 			ours := false
 			for _, s := range j.Steps {
 				steps++
-				stepOurs := runsOurTool.MatchString(s.Run) || runsOurTool.MatchString(s.Uses)
+				stepOurs := runsOurTool.MatchString(stepText(s, j.Env))
 				ours = ours || stepOurs
 				if v := pkgxNameVerdict(f, s.Name, stepOurs); v != "" {
 					t.Errorf("%s: step %q %s", f, s.Name, v)
