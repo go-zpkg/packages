@@ -832,6 +832,25 @@ jobs:
             echo "no cache on this runner — artifacts come straight from ghcr"
           fi
 
+      # A SEED pass keeps its sources on the LAN zot, keyed by digest, so a pass
+      # no longer re-downloads what an earlier one fetched (go-zpkg/zpkb#127).
+      # Persistent namespace `seed-sources`: `seed-*` is the one glob the zot
+      # lets anonymous users CREATE but never UPDATE (inputcheck lanWriteGlob),
+      # and a content-addressed store never updates. Reads need no write.
+      # An explicit `source_mirror` input wins; an unreachable zot is not an
+      # error — the pass downloads from upstream, as before. ghcr is not used.
+      - name: point at the LAN source store if it answers
+        if: env.SEED_DIST != '' || env.SEED_FROM != ''
+        env:
+          MATRIX_PLATFORM: ${{ matrix.platform }}
+        run: |
+          if lan=$(go run ./inputcheck --lan-registry "$MATRIX_PLATFORM" 2>/dev/null) && curl -fsS -m 3 "http://$lan/v2/" >/dev/null 2>&1; then
+            echo "source store answers — pinned sources are read from it and filled into it"
+            echo "SOURCE_STORE=oci://http://$lan/seed-sources" >> "$GITHUB_ENV"
+          else
+            echo "::warning::no LAN source store on this runner — sources come straight from upstream"
+          fi
+
       - name: stage the sovereign rootfs
         if: env.SOVEREIGN_ON == '1'
         env:
@@ -1201,7 +1220,7 @@ jobs:
           GLIBC: ${{ github.event.inputs.glibc }}
           MIRROR_FROM: ${{ github.event.inputs.mirror_from }}
           REQUIRE_ORIGIN: ${{ github.event.inputs.require_origin }}
-          SOURCE_MIRROR: ${{ github.event.inputs.source_mirror }}
+          SOURCE_MIRROR: ${{ github.event.inputs.source_mirror || env.SOURCE_STORE }}
           # TRUST FOR THE SOURCE ONLY: the validated key list, passed below as
           # `--source-trust` to the one command that verifies the source. It is
           # deliberately NOT ZPKG_EXTRA_TRUSTED_KEYS, so no install, test or
