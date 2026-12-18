@@ -10,6 +10,56 @@ import (
 	"testing"
 )
 
+// TestMain lets the test binary stand in for zpkb: with the variable set it
+// prints a summary line (and the arguments it was given) and exits.
+func TestMain(m *testing.M) {
+	if s := os.Getenv("STANDALONEGATE_FAKE_ZPKB"); s != "" {
+		os.Stdout.WriteString(s + "\n")
+		os.Stderr.WriteString("args: " + strings.Join(os.Args[1:], " ") + "\n")
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
+
+func TestRealRunnerAndMain(t *testing.T) {
+	t.Setenv("STANDALONEGATE_FAKE_ZPKB", strings.TrimSpace(summary("100", "100", "0", "0")))
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := t.TempDir()
+	base := []string{"--zpkb", self, "--pass1", "../seed/pass1-recipes.txt",
+		"--lock", "../locks/seed-pass2.lock.hcl", "--pantry", d, "--overlay", d, "--platform", "linux/x86-64", "--platform", "darwin/aarch64"}
+	for _, extra := range [][]string{nil, {"--overrides", d}} {
+		var out, errb bytes.Buffer
+		if code := run(append(append([]string{}, base...), extra...), &out, &errb); code != 0 {
+			t.Fatalf("exit %d: %s", code, errb.String())
+		}
+		if !strings.Contains(out.String(), "100% standalone for linux/x86-64, darwin/aarch64") {
+			t.Errorf("stdout %q", out.String())
+		}
+	}
+	// the real runner passes the flags zpkb needs, overrides only when given
+	stdout, stderr, err := execRunner(self, "P", "O", "V")("linux/aarch64", []string{"a", "b"})
+	if err != nil || !strings.Contains(stdout, "closure:") ||
+		!strings.Contains(stderr, "closure --build --require-standalone --platform linux/aarch64 --recipe-dir P --overlay O --overrides V a b") {
+		t.Errorf("%v %q %q", err, stdout, stderr)
+	}
+	if _, stderr, _ = execRunner(self, "P", "O", "")("p", []string{"a"}); strings.Contains(stderr, "--overrides") {
+		t.Errorf("empty overrides was passed: %q", stderr)
+	}
+
+	var code int
+	saved, savedArgs := osExit, os.Args
+	defer func() { osExit, os.Args = saved, savedArgs }()
+	osExit = func(c int) { code = c }
+	os.Args = []string{"standalonegate"}
+	main()
+	if code != 1 {
+		t.Errorf("main without flags: exit %d", code)
+	}
+}
+
 func summary(n, s, f, a string) string {
 	return "closure: " + n + " project(s); " + s + " standalone in the overlay, " + f + " fragment(s), " + a + " absent from it\n"
 }
