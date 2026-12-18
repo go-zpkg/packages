@@ -248,11 +248,15 @@ func judgeSet(platform string, names []string, run closureRunner) string {
 	return ""
 }
 
-// stderrLines returns the non-blank lines of s, trimmed.
+// knownNotice is the one stderr line zpkb prints on a healthy run: it tells
+// that the lock's constrained roots are resolved as roots only (go-zpkg/bk#140).
+var knownNotice = regexp.MustCompile(`^closure: \d+ root\(s\) carry a version constraint:`)
+
+// stderrLines returns the non-blank lines of s, trimmed, but for knownNotice.
 func stderrLines(s string) []string {
 	var out []string
 	for _, l := range strings.Split(s, "\n") {
-		if l = strings.TrimSpace(l); l != "" {
+		if l = strings.TrimSpace(l); l != "" && !knownNotice.MatchString(l) {
 			out = append(out, l)
 		}
 	}

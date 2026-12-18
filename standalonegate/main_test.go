@@ -99,6 +99,8 @@ func TestJudgeSet(t *testing.T) {
 		{"two lines", fake(summary("56", "56", "0", "0")+summary("56", "56", "0", "0"), "", nil), "BOOTSTRAP-OUTPUT-UNPARSABLE"},
 		{"skip warning with a clean summary", fake(summary("56", "56", "0", "0"), "closure: skip git-scm.org: no recipe\n", nil), "BOOTSTRAP-CLOSURE-SKIPPED: zpkb wrote to stderr although it succeeded, so a project was not read and is missing from the counts: closure: skip git-scm.org"},
 		{"other stderr line", fake(summary("56", "56", "0", "0"), "\n  something odd \n", nil), "BOOTSTRAP-STDERR-UNEXPECTED"},
+		{"the constraint notice alone is clean", fake(summary("56", "56", "0", "0"), "closure: 3 root(s) carry a version constraint: a@=1 b@~2 c@=3 — applied when resolving the root itself (go-zpkg/bk#140)\n", nil), ""},
+		{"the constraint notice does not hide a skip", fake(summary("56", "56", "0", "0"), "closure: 3 root(s) carry a version constraint: a@=1\nclosure: skip x.org: no recipe\n", nil), "BOOTSTRAP-CLOSURE-SKIPPED: zpkb wrote to stderr although it succeeded, so a project was not read and is missing from the counts: closure: skip x.org"},
 		{"blank stderr is clean", fake(summary("56", "56", "0", "0"), " \n\n", nil), ""},
 		{"zpkb fails", fake("", "boom", errors.New("exit status 1")), "BOOTSTRAP-ZPKB-FAILED"},
 		{"zpkb fails but printed a clean line", fake(summary("56", "56", "0", "0"), "", errors.New("exit status 1")), "BOOTSTRAP-ZPKB-FAILED"},
