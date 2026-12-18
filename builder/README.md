@@ -114,6 +114,21 @@ network namespace, on the host, `builder/sovereign-build.sh` runs
 (`locks/seed-pass2.lock.hcl.sources`, written by `zpkb lock -sources`); `<dir>`
 is `$SOVEREIGN_SOURCE_DIR`, default `$RUNNER_TEMP/pass2-sources`.
 
+**Source store (seed passes).** A seed pass (`seed_dist` or a seed rootfs) keeps
+its sources on the LAN zot of its architecture, keyed by sha256, in the
+persistent repository `seed-sources/sources` (tags `sha256-<hex>`). Namespace
+`seed-sources` because `seed-*` is the one glob the zot lets anonymous users
+create but never update (`lanWriteGlob`, `LAN-NAMESPACE-DENIED` above), and a
+content-addressed store never updates. The `point at the LAN source store`
+step of `build.yml` sets `SOURCE_STORE` when the zot answers, and the build
+passes it as `SOURCE_MIRROR` (an explicit `source_mirror` input wins): zpkb
+reads a pinned source from the store before the network, re-hashes it against
+the pin (a mismatch is a refusal, not a re-download), and fills the store after
+a download. An unreachable zot is a warning, never a failure. ghcr is not used
+(`go-zpkg/sources` answers 403 to the runner). Reading needs a zpkb that
+carries `fetch.Store` (go-zpkg/zpkb, source-store branch); older pins only fill
+the store.
+
 **Regenerating the lock.** Run
 `zpkb lock -sources -o locks/seed-pass2.lock.hcl -recipe-dir <pantry> -overlay <recipes checkout> -overrides overrides <roots…>`
 with the pantry commit and overlay commit the lock header names. `<roots…>`
