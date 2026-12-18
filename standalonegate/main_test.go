@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -83,6 +84,44 @@ func TestRealLockHasRoots(t *testing.T) {
 	list, err := readRecipeList("../seed/pass1-recipes.txt")
 	if err != nil || len(list) < 27 {
 		t.Fatalf("%v %v", list, err)
+	}
+}
+
+func TestCausesAreNamed(t *testing.T) {
+	d := t.TempDir()
+	if _, err := readRecipeList(filepath.Join(d, "missing")); err == nil || !strings.Contains(err.Error(), "cannot be read") {
+		t.Errorf("missing list: %v", err)
+	}
+	if _, err := readLockRoots(filepath.Join(d, "missing")); err == nil || !strings.Contains(err.Error(), "cannot be read") {
+		t.Errorf("missing lock: %v", err)
+	}
+	real, err := os.ReadFile("../locks/seed-pass2.lock.hcl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	noRoots := regexp.MustCompile(`(?m)^(\s*)roots\s*=.*$`).ReplaceAllString(string(real), "${1}roots = []")
+	if noRoots == string(real) {
+		t.Fatal("the lock has no single-line roots to blank: adapt this test")
+	}
+	if _, err := readLockRoots(write(t, d, "noroots.hcl", noRoots)); err == nil || !strings.Contains(err.Error(), "no roots") {
+		t.Errorf("lock without roots: %v", err)
+	}
+	for in, want := range map[string]string{"": "0 summary lines", summary("1", "1", "0", "0") + summary("1", "1", "0", "0"): "2 summary lines"} {
+		if _, err := parseSplit(in); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("parseSplit(%q): %v, want %q", in, err, want)
+		}
+	}
+	if _, err := parseSplit(summary("99999999999999999999", "1", "0", "0")); err == nil || !strings.Contains(err.Error(), "unreadable number") {
+		t.Errorf("overflowing number: %v", err)
+	}
+	if s, err := parseSplit(summary("5", "4", "1", "0")); err != nil || s != (split{5, 4, 1, 0}) {
+		t.Errorf("%v %v", s, err)
+	}
+	if clip("  \n") != "" || clip("boom") != "\nboom" {
+		t.Errorf("clip: %q %q", clip("  \n"), clip("boom"))
+	}
+	if got := clip(strings.Repeat("x", 3000)); len(got) != 1+2000+3 || !strings.HasSuffix(got, "...") {
+		t.Errorf("clip does not truncate: %d", len(got))
 	}
 }
 
