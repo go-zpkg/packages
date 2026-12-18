@@ -1,6 +1,7 @@
-# The pass-1 bootstrap recipes: the `recipes` input of build.yml / darwin.yml /
-# sovereign.yml for a pass-1 dispatch. `standalonegate` (CI) reads THIS file, so
-# the gate judges the list the build is given (go-zpkg/packages#431).
+# The pass-1 bootstrap recipes, as given to the `recipes` input of build.yml /
+# darwin.yml / sovereign.yml for a pass-1 dispatch. The dispatch does NOT read
+# this file (the input is still typed by hand); `standalonegate` (CI) does, so
+# keep the two in step (go-zpkg/packages#431).
 # Whitespace separated; `#` starts a comment.
 curl.se
 freedesktop.org/pkg-config

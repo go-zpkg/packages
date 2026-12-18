@@ -378,16 +378,26 @@ jobs:
 
       # No bootstrap recipe may be read from pkgxdev/pantry (go-zpkg/packages#431).
       # zpkb judges, `--require-standalone`: every project of the build closure
-      # of the pass-1 list (seed/pass1-recipes.txt, the list the dispatch reads)
-      # and of pass 2's lock roots must have a recipe of OUR OWN in the overlay.
-      # Three platforms. Fails closed: an empty list, a zpkb that fails or an
-      # output it cannot parse is a refusal naming its cause.
+      # of the pass-1 list (seed/pass1-recipes.txt) and of pass 2's lock roots
+      # must have a recipe of OUR OWN in the overlay. seed/pass1-recipes.txt is a
+      # committed record of the 27 pass-1 recipes, which build.yml's `recipes`
+      # input still takes by hand (blank = the whole recipes.txt): the dispatch
+      # does NOT read the file yet, so keep the two in step.
+      # The trees are the `*-at-lock` checkouts made by the step above, at the
+      # lock's pantry and overlay commits, NOT the unpinned clones used earlier:
+      # the gate judges what the build uses, and an upstream push cannot redden
+      # an unrelated PR. Pass 1 has no lock of its own; it is judged at the SAME
+      # commits because they are the only pinned trees there are, and pass 2
+      # consumes what pass 1 builds.
+      # Three platforms. Fails closed: an empty list, a zpkb that fails, writes a
+      # `closure: skip` or any other stderr line, or prints an output it cannot
+      # parse is a refusal naming its cause.
       - name: the bootstrap closure is 100% standalone in our overlay
         run: |
           go run ./standalonegate \
             --zpkb "$(go -C "${{ github.workspace }}/tools/zpkb-v0.153.0" tool -n github.com/go-zpkg/zpkb/cmd/zpkb)" \
             --pass1 seed/pass1-recipes.txt --lock locks/seed-pass2.lock.hcl \
-            --pantry "$RUNNER_TEMP/pantry" --overlay "$RUNNER_TEMP/overlay" --overrides overrides
+            --pantry "$RUNNER_TEMP/pantry-at-lock" --overlay "$RUNNER_TEMP/overlay-at-lock" --overrides overrides
 
       # Pinned to a zpkb TAG, not @main: the closure it walks is zpkb's, so a
       # zpkb change must not redden an unrelated PR (go-zpkg/packages#480).

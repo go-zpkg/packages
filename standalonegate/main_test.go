@@ -15,7 +15,12 @@ import (
 func TestMain(m *testing.M) {
 	if s := os.Getenv("STANDALONEGATE_FAKE_ZPKB"); s != "" {
 		os.Stdout.WriteString(s + "\n")
-		os.Stderr.WriteString("args: " + strings.Join(os.Args[1:], " ") + "\n")
+		if os.Getenv("STANDALONEGATE_FAKE_ARGS") != "" {
+			os.Stderr.WriteString("args: " + strings.Join(os.Args[1:], " ") + "\n")
+		}
+		if os.Getenv("STANDALONEGATE_FAKE_SKIP") != "" {
+			os.Stderr.WriteString("closure: skip " + os.Getenv("STANDALONEGATE_FAKE_SKIP") + ": recipe cannot be loaded\n")
+		}
 		os.Exit(0)
 	}
 	os.Exit(m.Run())
@@ -39,6 +44,14 @@ func TestRealRunnerAndMain(t *testing.T) {
 			t.Errorf("stdout %q", out.String())
 		}
 	}
+	// a zpkb that exits 0 with a clean summary but skips a project is refused, end to end
+	t.Setenv("STANDALONEGATE_FAKE_SKIP", "git-scm.org")
+	var sout, serr bytes.Buffer
+	if code := run(base, &sout, &serr); code != exitRefused || !strings.Contains(serr.String(), "BOOTSTRAP-CLOSURE-SKIPPED") || !strings.Contains(serr.String(), "git-scm.org") {
+		t.Errorf("skip not refused: exit %d, %s", code, serr.String())
+	}
+	t.Setenv("STANDALONEGATE_FAKE_SKIP", "")
+	t.Setenv("STANDALONEGATE_FAKE_ARGS", "1")
 	// the real runner passes the flags zpkb needs, overrides only when given
 	stdout, stderr, err := execRunner(self, "P", "O", "V")("linux/aarch64", []string{"a", "b"})
 	if err != nil || !strings.Contains(stdout, "closure:") ||
@@ -84,6 +97,9 @@ func TestJudgeSet(t *testing.T) {
 		{"unparsable", fake("hello\n", "", nil), "BOOTSTRAP-OUTPUT-UNPARSABLE"},
 		{"empty output", fake("", "", nil), "BOOTSTRAP-OUTPUT-UNPARSABLE"},
 		{"two lines", fake(summary("56", "56", "0", "0")+summary("56", "56", "0", "0"), "", nil), "BOOTSTRAP-OUTPUT-UNPARSABLE"},
+		{"skip warning with a clean summary", fake(summary("56", "56", "0", "0"), "closure: skip git-scm.org: no recipe\n", nil), "BOOTSTRAP-CLOSURE-SKIPPED: zpkb wrote to stderr although it succeeded, so a project was not read and is missing from the counts: closure: skip git-scm.org"},
+		{"other stderr line", fake(summary("56", "56", "0", "0"), "\n  something odd \n", nil), "BOOTSTRAP-STDERR-UNEXPECTED"},
+		{"blank stderr is clean", fake(summary("56", "56", "0", "0"), " \n\n", nil), ""},
 		{"zpkb fails", fake("", "boom", errors.New("exit status 1")), "BOOTSTRAP-ZPKB-FAILED"},
 		{"zpkb fails but printed a clean line", fake(summary("56", "56", "0", "0"), "", errors.New("exit status 1")), "BOOTSTRAP-ZPKB-FAILED"},
 	}

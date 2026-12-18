@@ -1,8 +1,11 @@
 // Command standalonegate refuses a bootstrap whose recipes are read from the
 // pantry.
 //
-// The bootstrap builds two sets: pass 1 (the recipes in seed/pass1-recipes.txt,
-// the list the dispatch reads) and pass 2 (the roots of locks/seed-pass2.lock.hcl).
+// The bootstrap builds two sets: pass 1 (the recipes recorded in
+// seed/pass1-recipes.txt; the build.yml `recipes` input is still given by hand,
+// so the file is a record to keep in step, not yet what the dispatch reads) and
+// pass 2 (the roots of locks/seed-pass2.lock.hcl). CI runs both on the trees the
+// lock pins (the `*-at-lock` checkouts), so the verdict does not move with upstream.
 // Each must be 100% STANDALONE: every project of its build closure has a recipe
 // of OUR OWN in the overlay, none resolves only because the pkgxdev/pantry is
 // merged underneath (a "fragment"), none is absent from the overlay
@@ -217,6 +220,17 @@ func judgeSet(platform string, names []string, run closureRunner) string {
 	if err != nil {
 		return "BOOTSTRAP-ZPKB-FAILED: zpkb closure did not succeed: " + err.Error() + clip(stderr)
 	}
+	// zpkb says nothing on stderr when it read every recipe. A project whose
+	// recipe cannot be loaded is only warned about (`closure: skip ...`) and
+	// never enters the counts, so a clean-looking summary can hide a missing
+	// dependency: any stderr line is a refusal, the project named by zpkb.
+	if skipped := stderrLines(stderr); len(skipped) > 0 {
+		code := "BOOTSTRAP-STDERR-UNEXPECTED"
+		if strings.HasPrefix(skipped[0], "closure: skip") {
+			code = "BOOTSTRAP-CLOSURE-SKIPPED"
+		}
+		return code + ": zpkb wrote to stderr although it succeeded, so a project was not read and is missing from the counts: " + strings.Join(skipped, " | ")
+	}
 	s, err := parseSplit(stdout)
 	if err != nil {
 		return "BOOTSTRAP-OUTPUT-UNPARSABLE: " + err.Error() + clip(stdout)
@@ -232,6 +246,17 @@ func judgeSet(platform string, names []string, run closureRunner) string {
 			s.n, s.standalone, s.fragments, s.absent, s.n-s.standalone, clip(stderr))
 	}
 	return ""
+}
+
+// stderrLines returns the non-blank lines of s, trimmed.
+func stderrLines(s string) []string {
+	var out []string
+	for _, l := range strings.Split(s, "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			out = append(out, l)
+		}
+	}
+	return out
 }
 
 // distinctProjects counts the projects named, dropping any `@constraint`.
