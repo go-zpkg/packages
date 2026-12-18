@@ -1,0 +1,32 @@
+# The pass-1 bootstrap recipes, as given to the `recipes` input of build.yml /
+# darwin.yml / sovereign.yml for a pass-1 dispatch. The dispatch does NOT read
+# this file (the input is still typed by hand); `standalonegate` (CI) does, so
+# keep the two in step (go-zpkg/packages#431).
+# Whitespace separated; `#` starts a comment.
+curl.se
+freedesktop.org/pkg-config
+gnu.org/autoconf
+gnu.org/automake
+gnu.org/bash
+gnu.org/binutils
+gnu.org/bison
+gnu.org/coreutils
+gnu.org/diffutils
+gnu.org/findutils
+gnu.org/gawk
+gnu.org/gcc/libstdcxx
+gnu.org/glibc
+gnu.org/grep
+gnu.org/gzip
+gnu.org/help2man
+gnu.org/libtool
+gnu.org/m4
+gnu.org/make
+gnu.org/patch
+gnu.org/sed
+gnu.org/tar
+gnu.org/texinfo
+kernel.org/linux-headers
+llvm.org
+libcxx.llvm.org
+go.dev
