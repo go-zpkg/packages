@@ -227,7 +227,7 @@ jobs:
         # the `publish` job reads the key's presence.
         run: go run ./inputcheck --no-key-check
 
-      # OUR pkgx, not upstream's — the same choice build.yml makes, and for the
+      # OUR zpkx, not upstream's pkgx — the same choice build.yml makes, and for the
       # same reason. Upstream resolves from its own bundled pantry and its own
       # dist, so neither overrides/ nor ZPKG_RECIPES_OVERLAY reaches it: zpkb asks
       # for `+perl.org~5.42` (the pin texinfo's XS modules need), upstream
@@ -237,7 +237,7 @@ jobs:
       # recipe: the toolchain is common to all of them, so on 2026-09-01 it
       # failed EVERY project in the batch, on both arches, in a run GitHub
       # reported as successful.
-      - name: install pkgx (zpkb sources its toolchain via `pkgx +deps`)
+      - name: install zpkx (zpkb sources its toolchain via `zpkx +deps`)
         run: |
           go -C "${{ github.workspace }}/tools/zpkx" install github.com/go-zpkg/zpkx
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"

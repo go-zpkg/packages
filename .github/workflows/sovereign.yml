@@ -213,7 +213,7 @@ jobs:
           IN_DIST_FROM: ${{ github.event.inputs.dist_from }}
         run: go run ./inputcheck --check-only --no-key-check --platform "$PLATFORM"
 
-      - name: build zpkb, pkgx and pkgm (static)
+      - name: build zpkb, zpkx and zpkm (static)
         run: |
           # This used to assemble the module path from a loop variable, so the
           # go-pkgx → go-zpkg rename pass (a rule table over literal text) did
