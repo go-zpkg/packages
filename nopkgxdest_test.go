@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 // Nothing is published to ghcr.io/go-pkgx any more (go-zpkg/packages#440);
@@ -163,20 +165,51 @@ func TestEveryPublisherRefusesABlankAndGoPkgxBeforeItPublishes(t *testing.T) {
 // github.com/go-zpkg/zpkx survived the rename in build.yml and darwin.yml, and
 // said the opposite of what it did. A step name that contains "pkgx" must say
 // outright that it means upstream's, the pantry, or go-pkgx.
+//
+// The verdict rests on what the step RUNS, never on a word in its name: a step
+// whose run: or uses: mentions github.com/go-zpkg/zpk* is our tool, and a name
+// that says "pkgx" (even "pkgx, ours not upstream's") is refused. Only a step
+// that does not run our tool may excuse itself by naming upstream, the pantry or
+// go-pkgx.
 var pkgxInStepName = regexp.MustCompile(`(?i)pkgx`)
 
 var pkgxStepNameMeansUpstream = regexp.MustCompile(`(?i)upstream|pantry|go-pkgx`)
 
-// stalePkgxStepNames are the workflows that still name pkgx in a step and are
-// not yet renamed: windows-proof.yml checks out go-zpkg/pkgx (a redirect to
-// zpkx) and builds `pkgx.exe`, so renaming its steps means changing what it
-// runs, which a wording pass cannot verify. Each entry is a debt, not a licence.
+// runsOurTool: the step installs, builds or invokes one of go-zpkg/zpkx, zpkb,
+// zpkm.
+var runsOurTool = regexp.MustCompile(`go-zpkg/zpk[a-z]`)
+
+// stalePkgxNames are the exact names that may still say pkgx, each keyed
+// "file: name" with its reason. Each entry is a debt, not a licence.
+//
+// windows-proof.yml checks out go-zpkg/pkgx (a redirect to zpkx) and builds
+// `pkgx.exe`, so renaming these two steps means changing what the job runs,
+// which a wording pass cannot verify. Its other steps are NOT exempt.
 //
 // ci.yml's "no workflow asks pkgx for a pkgs verb" runs ./verbcheck, a gate whose
 // subject IS the old spelling, so its name has to say it.
-var stalePkgxStepNames = map[string]bool{
-	"windows-proof.yml":                             true,
-	"ci.yml: no workflow asks pkgx for a pkgs verb": true,
+var stalePkgxNames = map[string]string{
+	"windows-proof.yml: Cross-build sqlite3.exe → pkgx Windows packages (x86-64 + aarch64)": "builds against the go-zpkg/pkgx checkout",
+	"windows-proof.yml: Build pkgx.exe":             "builds pkgx.exe from the go-zpkg/pkgx checkout",
+	"ci.yml: no workflow asks pkgx for a pkgs verb": "runs verbcheck, whose subject is the old spelling",
+}
+
+// pkgxNameVerdict returns the complaint about a name, or "" if it is allowed.
+// ours says the thing named runs or contains our tool.
+func pkgxNameVerdict(file, name string, ours bool) string {
+	if !pkgxInStepName.MatchString(name) {
+		return ""
+	}
+	if _, ok := stalePkgxNames[filepath.Base(file)+": "+name]; ok {
+		return ""
+	}
+	if ours {
+		return "runs our tool (go-zpkg/zpk*), so it must not be named pkgx"
+	}
+	if pkgxStepNameMeansUpstream.MatchString(name) {
+		return ""
+	}
+	return "names pkgx without saying upstream, pantry or go-pkgx"
 }
 
 func TestNoWorkflowStepIsNamedPkgxForOurOwnTool(t *testing.T) {
@@ -184,21 +217,46 @@ func TestNoWorkflowStepIsNamedPkgxForOurOwnTool(t *testing.T) {
 	if len(files) < 10 {
 		t.Fatalf("only %d workflows read: the scan is blind", len(files))
 	}
-	steps := 0
+	steps, jobs := 0, 0
 	for _, f := range files {
 		w := loadWorkflow(t, f)
-		for _, s := range w.steps() {
-			steps++
-			if !pkgxInStepName.MatchString(s.Name) || pkgxStepNameMeansUpstream.MatchString(s.Name) {
-				continue
+		// workflow and job `name:` are not fields of the shared workflow type.
+		var names struct {
+			Name string `yaml:"name"`
+			Jobs map[string]struct {
+				Name string `yaml:"name"`
+			} `yaml:"jobs"`
+		}
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := yaml.Unmarshal(b, &names); err != nil {
+			t.Fatalf("parse %s: %v", f, err)
+		}
+		if v := pkgxNameVerdict(f, names.Name, false); v != "" {
+			t.Errorf("%s: workflow name %q %s", f, names.Name, v)
+		}
+		for id, j := range w.Jobs {
+			jobs++
+			jobName := names.Jobs[id].Name
+			ours := false
+			for _, s := range j.Steps {
+				steps++
+				stepOurs := runsOurTool.MatchString(s.Run) || runsOurTool.MatchString(s.Uses)
+				ours = ours || stepOurs
+				if v := pkgxNameVerdict(f, s.Name, stepOurs); v != "" {
+					t.Errorf("%s: step %q %s", f, s.Name, v)
+				}
 			}
-			if stalePkgxStepNames[filepath.Base(f)] || stalePkgxStepNames[filepath.Base(f)+": "+s.Name] {
-				continue
+			// A job name is judged by the job's steps: one that runs our tool
+			// anywhere is our job, whatever words sit beside pkgx.
+			if v := pkgxNameVerdict(f, jobName, ours); v != "" {
+				t.Errorf("%s: job %s name %q %s", f, id, jobName, v)
 			}
-			t.Errorf("%s: step %q names pkgx; our tool is zpkx/zpkb/zpkm (name upstream, pantry or go-pkgx explicitly if that is what it means)", f, s.Name)
 		}
 	}
-	if steps < 100 {
-		t.Errorf("only %d steps read: the scan is blind", steps)
+	if steps < 100 || jobs < 20 {
+		t.Errorf("only %d steps and %d jobs read: the scan is blind", steps, jobs)
 	}
 }
