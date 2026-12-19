@@ -131,9 +131,11 @@ pinned source from the store before the network, re-hashes it against the pin
 (a mismatch is a refusal, not a re-download), and fills the store after a
 download. An unreachable zot is a warning, never a failure; the probe takes a
 401 from `/v2/` as "answers" and prints any other status. ghcr is not the store
-(`go-zpkg/sources` answers 403 to the runner). Pass 2 already reads the store
-(`zpkb sources --from`, zpkb v0.153.0); pass 1's read-through needs a zpkb that
-carries `fetch.Store` (go-zpkg/zpkb#127), older pins only fill the store.
+(`go-zpkg/sources` answers 403 to the runner). Both passes read the store:
+pass 2 through `zpkb sources --from`, pass 1 through `--source-mirror`
+(`fetch.Store`, go-zpkg/zpkb#127, since zpkb v0.156.0). When ftp.gnu.org does
+not answer, `zpkb sources` reads the archive from a GNU mirror and holds it to
+the sidecar's sha256 (since zpkb v0.157.1; older ones refused the mirror).
 
 *A poisoned tag.* The namespace is anonymous create-only, so a LAN host can
 create the tag `sha256-<hex>` first with other bytes. Nothing is ever
