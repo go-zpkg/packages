@@ -395,7 +395,7 @@ jobs:
       - name: the bootstrap closure is 100% standalone in our overlay
         run: |
           go run ./standalonegate \
-            --zpkb "$(go -C "${{ github.workspace }}/tools/zpkb-v0.153.0" tool -n github.com/go-zpkg/zpkb/cmd/zpkb)" \
+            --zpkb "$(go -C "${{ github.workspace }}/tools/zpkb-v0.157.1" tool -n github.com/go-zpkg/zpkb/cmd/zpkb)" \
             --pass1 seed/pass1-recipes.txt --lock locks/seed-pass2.lock.hcl \
             --pantry "$RUNNER_TEMP/pantry-at-lock" --overlay "$RUNNER_TEMP/overlay-at-lock" --overrides overrides
 
