@@ -26,9 +26,9 @@
 # `zbk lock -runnable` pins what is published instead.
 
 lockfile_version = 1
-zpkb             = "v0.151.0"
+zpkb             = "v0.157.1"
 platform         = "linux/x86-64"
-generated        = "2026-12-17T13:19:08Z"
+generated        = "2026-12-19T20:00:42Z"
 pantry           = "1879069619956097ab80525b9c27ad15f1f07229"
 overlay          = "2ff65d02133b8a3ce3cecf0260d3ab56df01ac5c"
 overrides        = "sha256:733c9772bd38e5c37e97d6642866a24225b0edba204c4869c1a1eb1d1348b4de"
