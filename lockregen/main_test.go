@@ -68,6 +68,23 @@ func TestRunRefusals(t *testing.T) {
 	}
 }
 
+func TestValidateOnlyChecksThePathAndNothingElse(t *testing.T) {
+	for p, want := range map[string]int{
+		"locks/seed-pass2.lock.hcl": 0,
+		"../etc/passwd":             2,
+		"":                          2,
+	} {
+		var errb bytes.Buffer
+		// No other flag is given: validation must not demand them.
+		if got := run([]string{"--validate-only", "--lock", p}, io.Discard, &errb); got != want {
+			t.Errorf("%q: exit %d (%q), want %d", p, got, errb.String(), want)
+		}
+		if want == 2 && !strings.Contains(errb.String(), "lockregen:") {
+			t.Errorf("%q: refusal not explained: %q", p, errb.String())
+		}
+	}
+}
+
 func writeLock(t *testing.T, roots string) string {
 	t.Helper()
 	d := filepath.Join(t.TempDir(), "locks")
