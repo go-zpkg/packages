@@ -149,6 +149,12 @@ commits (`lockcheckout`), runs `zpkb lock -sources` with the header's roots
 (`lockregen`), and uploads the `.hcl` and `.hcl.sources` as the `lock-sources`
 artifact. It pushes nothing; commit the two files from the artifact.
 
+**The sidecar is committed with the lock.** `go test` (`TestEveryLockHasItsSources`)
+fails a PR whose `locks/*.lock.hcl` has no `.sources` beside it, whose
+`.sources` was computed for other lock bytes (`SOURCE-LOCK-STALE`), or that
+skips a pinned project. Commit both files from the same `zpkb lock -sources`
+run: the sidecar names the sha256 of the lock it was written for.
+
 **Regenerating the lock.** Run
 `zpkb lock -sources -o locks/seed-pass2.lock.hcl -recipe-dir <pantry> -overlay <recipes checkout> -overrides overrides <roots…>`
 with the pantry commit and overlay commit the lock header names. `<roots…>`
