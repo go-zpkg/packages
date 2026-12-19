@@ -5,10 +5,10 @@ go 1.27.5
 require (
 	github.com/go-attest/sign v0.5.0
 	github.com/go-zpkg/artifact v0.111.0
-	github.com/go-zpkg/zpkb v0.153.0
-	github.com/hashicorp/hcl/v2 v2.25.0
+	github.com/go-zpkg/zpkb v0.157.0
+	github.com/hashicorp/hcl/v2 v2.26.0
 	github.com/spf13/cobra v1.10.2
-	golang.org/x/mod v0.42.0
+	golang.org/x/mod v0.44.0
 	gopkg.in/yaml.v3 v3.0.1
 )
 
@@ -50,7 +50,7 @@ require (
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
-	golang.org/x/tools v0.52.0 // indirect
+	golang.org/x/tools v0.53.0 // indirect
 	gopkg.in/warnings.v0 v0.1.2 // indirect
 	oras.land/oras-go/v2 v2.7.1 // indirect
 )
