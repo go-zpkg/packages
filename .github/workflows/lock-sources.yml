@@ -36,7 +36,7 @@ jobs:
           LOCK: ${{ inputs.lock }}
         run: go run ./lockregen --validate-only --lock "$LOCK"
       - name: Install zpkb
-        run: GOBIN="$RUNNER_TEMP/bin" go install github.com/go-zpkg/zpkb/cmd/zpkb@v0.157.0
+        run: GOBIN="$RUNNER_TEMP/bin" go install github.com/go-zpkg/zpkb/cmd/zpkb@v0.157.1
       - name: Check out the pantry and overlay at the commits the lock names
         env:
           LOCK: ${{ inputs.lock }}
