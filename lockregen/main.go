@@ -71,8 +71,16 @@ func run(args []string, stdout, stderr io.Writer) int {
 	overlayDir := fs.String("overlay-dir", "", "overlay checkout at the lock's commit (required)")
 	overrides := fs.String("overrides", "overrides", "directory of logical recipe overrides")
 	outDir := fs.String("out-dir", "", "where the regenerated files go (required)")
+	validateOnly := fs.Bool("validate-only", false, "only check that --lock is an acceptable path, before anything else reads it")
 	if err := fs.Parse(args); err != nil {
 		return 2
+	}
+	if *validateOnly {
+		if err := validLockPath(*lockPath); err != nil {
+			fmt.Fprintln(stderr, "lockregen:", err)
+			return 2
+		}
+		return 0
 	}
 	if *lockPath == "" || *zpkb == "" || *pantryDir == "" || *overlayDir == "" || *outDir == "" {
 		fmt.Fprintln(stderr, "lockregen: --lock, --zpkb, --pantry-dir, --overlay-dir and --out-dir are required")

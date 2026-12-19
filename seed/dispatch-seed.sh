@@ -24,5 +24,4 @@ exec gh workflow run build.yml --repo go-zpkg/packages --ref "$ref" \
   -f bootstrap=1 \
   -f sovereign=0 \
   -f max_versions=1 \
-  -f source_mirror= \
   -f force="${FORCE:-0}"
