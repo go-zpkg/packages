@@ -41,6 +41,7 @@ import (
 	"strings"
 
 	"github.com/go-zpkg/artifact"
+	"github.com/go-zpkg/packages/seedlist"
 	"github.com/go-zpkg/zpkb/build"
 	"github.com/go-zpkg/zpkb/logical"
 	"github.com/go-zpkg/zpkb/pantry"
@@ -66,7 +67,7 @@ func lockProblems(l artifact.Lock, sources []toolchainSource, dirs recipeDirs) (
 
 	// (i) every constrained toolchain member that is pinned.
 	for _, src := range sources {
-		cons, err := constrainedToolchain(src.specs)
+		cons, err := seedlist.Constrained(src.specs)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", src.name, err)
 		}

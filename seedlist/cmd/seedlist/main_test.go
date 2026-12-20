@@ -38,7 +38,7 @@ func TestPrintsTheUnionInOrderTxtOrder(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, errb.String())
 	}
 	// The order file first; what it does not name follows, sorted.
-	want := "gnu.org/glibc libcxx.llvm.org b.org gnu.org/binutils go.dev kernel.org/linux-headers"
+	want := "gnu.org/glibc libcxx.llvm.org b.org gnu.org/binutils go.dev kernel.org/linux-headers@~7.2"
 	if got := strings.TrimSpace(out.String()); got != want {
 		t.Fatalf("got %q, want %q", got, want)
 	}

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"testing/iotest"
 
+	"github.com/go-zpkg/packages/seedlist"
 	"github.com/go-zpkg/zpkb/build"
 )
 
@@ -92,7 +93,7 @@ func TestAnEmptyOrderIsAnError(t *testing.T) {
 // The constraints come from zpkb, never from a copy here — a second "~5.3" in
 // this repository would be right until zpkb moved and then wrong silently.
 func TestTheConstraintsComeFromZpkb(t *testing.T) {
-	got, err := constrainedToolchain(build.BaseToolchain())
+	got, err := seedlist.Constrained(build.BaseToolchain())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,10 +163,10 @@ func TestMainReportsThroughOsExit(t *testing.T) {
 // A zpkb entry that is a bare constraint names no project. It cannot happen
 // today; a refusal nobody can exercise is a refusal nobody has read.
 func TestABaseToolchainEntryWithNoProjectIsRefused(t *testing.T) {
-	if _, err := constrainedToolchain([]string{"~1.2"}); err == nil {
+	if _, err := seedlist.Constrained([]string{"~1.2"}); err == nil {
 		t.Error("want a refusal for an entry with no project")
 	}
-	got, err := constrainedToolchain([]string{"a.org", "b.org~2"})
+	got, err := seedlist.Constrained([]string{"a.org", "b.org~2"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +213,7 @@ kernel.org/linux-headers@~7.2
                             # headers.
 gnu.org/tar
 `
-	got, err := parseBuilderToolchain(strings.NewReader(in), "toolchain.txt")
+	got, err := seedlist.ParseBuilderToolchain(strings.NewReader(in), "toolchain.txt")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -232,7 +233,7 @@ gnu.org/tar
 // All comment and no package: an empty toolchain agrees with every order,
 // which is the silent pass this whole command exists to prevent.
 func TestParseBuilderToolchainRefusesAnEmptyList(t *testing.T) {
-	_, err := parseBuilderToolchain(strings.NewReader("# nothing here\n\n"), "toolchain.txt")
+	_, err := seedlist.ParseBuilderToolchain(strings.NewReader("# nothing here\n\n"), "toolchain.txt")
 	if err == nil || !strings.Contains(err.Error(), "names no package") {
 		t.Errorf("err = %v, want a refusal naming the empty list", err)
 	}
@@ -240,7 +241,7 @@ func TestParseBuilderToolchainRefusesAnEmptyList(t *testing.T) {
 
 // A read that fails mid-file must not be read as a shorter toolchain.
 func TestParseBuilderToolchainSurfacesAReadFailure(t *testing.T) {
-	_, err := parseBuilderToolchain(iotest.TimeoutReader(strings.NewReader("llvm.org\ngnu.org/tar\n")), "toolchain.txt")
+	_, err := seedlist.ParseBuilderToolchain(iotest.TimeoutReader(strings.NewReader("llvm.org\ngnu.org/tar\n")), "toolchain.txt")
 	if err == nil {
 		t.Error("a truncated toolchain read without error")
 	}

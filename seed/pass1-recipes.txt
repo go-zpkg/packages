@@ -2,7 +2,9 @@
 # darwin.yml / sovereign.yml for a pass-1 dispatch. The dispatch does NOT read
 # this file (the input is still typed by hand); `standalonegate` (CI) does, so
 # keep the two in step (go-zpkg/packages#431).
-# Whitespace separated; `#` starts a comment.
+# Whitespace separated; `#` starts a comment. Copy each `@constraint` into the
+# dispatch too: it is what the toolchain asks for, and inputcheck refuses the
+# bare name (SEED-RECIPES-UNCONSTRAINED).
 curl.se
 freedesktop.org/pkg-config
 gnu.org/autoconf
@@ -13,7 +15,7 @@ gnu.org/bison
 gnu.org/coreutils
 gnu.org/diffutils
 gnu.org/findutils
-gnu.org/gawk
+gnu.org/gawk@~5.3
 gnu.org/gcc/libstdcxx
 gnu.org/glibc
 gnu.org/grep
@@ -26,7 +28,7 @@ gnu.org/patch
 gnu.org/sed
 gnu.org/tar
 gnu.org/texinfo
-kernel.org/linux-headers
+kernel.org/linux-headers@~7.2
 llvm.org
 libcxx.llvm.org
 go.dev

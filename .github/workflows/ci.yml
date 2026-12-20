@@ -333,8 +333,16 @@ jobs:
       # — exactly the shape this step refuses, which passed because it was
       # reading zpkb's list alone. A check aimed at one of two sources is worse
       # than none: it reports agreement.
+      #
+      # And the pass-1 list, which no step read: it named gnu.org/gawk bare, so
+      # pass 1g built 5.4.2 and pass 2f (run 50540911263) failed on
+      #   no version of gnu.org/gawk satisfies "~5.3" (available: 5.4.2)
+      # The dispatch typed from it is judged by inputcheck
+      # (SEED-RECIPES-UNCONSTRAINED).
       - name: the seed order builds the toolchain the toolchain wants
-        run: go run ./seedpins --order seed/order.txt --builder-toolchain builder/toolchain.txt
+        run: |
+          go run ./seedpins --order seed/order.txt --builder-toolchain builder/toolchain.txt
+          go run ./seedpins --order seed/pass1-recipes.txt --builder-toolchain builder/toolchain.txt
 
       # The LOCK is the third thing a seed has to agree with, and nothing read
       # it. Seed pass 2d (run 49820948507) failed 44 of 44 on a lock that

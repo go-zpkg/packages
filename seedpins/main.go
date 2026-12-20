@@ -50,6 +50,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/go-zpkg/packages/seedlist"
 	"github.com/go-zpkg/zpkb/build"
 )
 
@@ -114,38 +115,11 @@ func readBuilderToolchain(path string) ([]string, error) {
 		return nil, err
 	}
 	defer f.Close()
-	return parseBuilderToolchain(f, path)
-}
-
-// parseBuilderToolchain is readBuilderToolchain over an open reader, for the
-// same reason parseOrder exists: a scanner error that went unchecked would
-// turn a truncated toolchain into a shorter one, and this check into
-// agreement.
-func parseBuilderToolchain(r io.Reader, path string) ([]string, error) {
-	var out []string
-	sc := bufio.NewScanner(r)
-	for sc.Scan() {
-		line := sc.Text()
-		if i := strings.IndexByte(line, '#'); i >= 0 {
-			line = line[:i]
-		}
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		out = append(out, strings.Replace(line, "@", "", 1))
-	}
-	if err := sc.Err(); err != nil {
-		return nil, err
-	}
-	if len(out) == 0 {
-		return nil, fmt.Errorf("%s names no package — an empty toolchain agrees with everything", path)
-	}
-	return out, nil
+	return seedlist.ParseBuilderToolchain(f, path)
 }
 
 // run takes the toolchain rather than fetching it, for the same reason
-// constrainedToolchain does: the refusal below is about a malformed entry,
+// seedlist.Constrained does: the refusal below is about a malformed entry,
 // and a refusal that cannot be reached is one nobody has read.
 func run(orderPath string, sources []toolchainSource, stdout, stderr io.Writer) int {
 	named, err := readOrder(orderPath)
@@ -164,7 +138,7 @@ func run(orderPath string, sources []toolchainSource, stdout, stderr io.Writer) 
 	askedBy := map[string]toolchainSource{}
 	want := map[string]string{}
 	for _, src := range sources {
-		pinned, err := constrainedToolchain(src.specs)
+		pinned, err := seedlist.Constrained(src.specs)
 		if err != nil {
 			fmt.Fprintf(stderr, "seedpins: %s: %v\n", src.name, err)
 			return 2
@@ -204,30 +178,6 @@ func run(orderPath string, sources []toolchainSource, stdout, stderr io.Writer) 
 	fmt.Fprintf(stdout, "%d constrained toolchain member(s) across %d list(s), every one the order builds is pinned as asked\n",
 		total, len(sources))
 	return 0
-}
-
-// constrainedToolchain maps each base-toolchain project that carries a
-// constraint onto it. A member with no constraint is not this check's
-// business: any version of gnu.org/m4 will do, and saying so in the order
-// would be a pin nobody asked for.
-//
-// It takes the list rather than calling build.BaseToolchain itself, so the
-// refusal below can be exercised. That refusal guards against a zpkb entry
-// that is a bare constraint with no project — it cannot happen today, and a
-// check that cannot be tested is a check nobody has read.
-func constrainedToolchain(toolchain []string) (map[string]string, error) {
-	out := map[string]string{}
-	for _, s := range toolchain {
-		proj := build.SpecProject(s)
-		if proj == s {
-			continue
-		}
-		if proj == "" {
-			return nil, fmt.Errorf("base toolchain entry %q has no project", s)
-		}
-		out[proj] = strings.TrimPrefix(s, proj)
-	}
-	return out, nil
 }
 
 // readOrder maps each project the order names onto its constraint, "" when
