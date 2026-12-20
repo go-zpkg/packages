@@ -11,10 +11,12 @@ func seedIn() Inputs {
 	in := okTo(lanDest)
 	in.Flags["bootstrap"] = "seed"
 	in.MaxVersions = "1"
+	in.Recipes = pass1g
 	return in
 }
 
 func TestASeedPassReadsOneConstantRegistryAndIsNotAHostBootstrap(t *testing.T) {
+	withSet(t, fixtureSet(t))
 	r, err := Validate(seedIn())
 	if err != nil {
 		t.Fatal(err)
@@ -57,6 +59,7 @@ func TestOtherRunsHaveNoSeedAndAHostBootstrapKeepsItsFlag(t *testing.T) {
 // --seed-ledger and so no gate of its own). Every other run leaves it blank.
 func TestBothSeedPassesRequireTheAmbientProjects(t *testing.T) {
 	const key = "lan-1-1:RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3"
+	withSet(t, fixtureSet(t))
 	pass1, err := Validate(seedIn())
 	if err != nil {
 		t.Fatal(err)

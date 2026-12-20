@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       recipes:
-        description: "space-separated projects to build (blank = the whole recipes.txt, chunked)"
+        description: "space-separated projects to build (blank = the whole recipes.txt, chunked; refused with bootstrap=seed)"
         required: false
         default: ""
       max_versions:

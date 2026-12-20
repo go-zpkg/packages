@@ -83,16 +83,17 @@ The pass-1 list is no longer typed by hand. `go run ./seedlist/cmd/seedlist
 `seed/order.txt` order: the members of the set `go-zpkg/base-toolchain`, the
 four ambient projects and `go.dev`, each with the version constraint the
 toolchain puts on it (`gnu.org/gawk@~5.3`). inputcheck refuses a
-`bootstrap=seed` dispatch whose `recipes` omits one of them or drops a
+`bootstrap=seed` dispatch whose `recipes` is blank, omits one of them or drops a
 constraint, with one of these codes (a test holds this table equal to the codes
 inputcheck can emit):
 
 <!-- inputcheck-codes -->
 | code | meaning |
 |---|---|
+| `SEED-RECIPES-BLANK` | `bootstrap=seed` with `recipes` blank: the build step would chunk `recipes.txt`, the nightly's list, which names `gnu.org/gawk` without its constraint; name the pass-1 list in `recipes` |
 | `SEED-RECIPES-INCOMPLETE` | `bootstrap=seed` with a `recipes` list that omits a member of the pass-1 list; the message names every omitted project |
 | `SEED-RECIPES-UNCONSTRAINED` | `bootstrap=seed` with a `recipes` list that names a project without the constraint zpkb's base toolchain or `builder/toolchain.txt` puts on it. A pass builds one version of each project, so a bare `gnu.org/gawk` builds 5.4.x and the next pass fails with `no version of gnu.org/gawk satisfies "~5.3"`. Accepted: the constraint itself (`gnu.org/gawk@~5.3`) or an exact version that satisfies it (`gnu.org/gawk@=5.3.2`). Refused: any other form, `@5.3.2` and `@^5.3` included (both allow 5.4). The message gives the spelling to write and the list that asks for it |
-| `SEED-RECIPES-UNREAD` | the set `go-zpkg/base-toolchain` could not be read at `overlay_ref`, so the list cannot be judged; a refusal, never a pass |
+| `SEED-RECIPES-UNREAD` | the set `go-zpkg/base-toolchain` could not be read at `overlay_ref`, or the version constraints of the toolchain could not be read, so the list cannot be judged; a refusal, never a pass |
 | `SEED-LOCK-OVERRIDES-RECIPES` | `bootstrap=seed` with a `lock`: the build step lets the lock replace `recipes`, so the list judged would not be the list built; blank `lock` and name the projects in `recipes` |
 | `PASS2-AMBIENT-MISSING` | a pass-2 dispatch (a `pass1-ledger` entry in `extra_trusted_keys`) whose `recipes` omit one of the four ambient projects: refused before a runner is taken instead of by zpkb's `FACTORY-AMBIENT-MISSING` after setup; it judges what zpkb judges and no more: blank `recipes`, a `lock`, `test_only` and `mirror_from` are not judged |
 | `PASS2-UNPINNED` | a second pass (`ZPKG_TRUSTED_KEYS` set, not `test_only`) whose lock does not pin every project it builds exactly. Not emitted by inputcheck, which reads no file: `pass2pins` (Go), run by `builder/sovereign-build.sh` BEFORE the lock is copied in and before the chroot or the unshare, exits 3 naming every project of `RECIPES` (or every pin of the lock, when `recipes` is blank) that is absent from the lock or not pinned exactly, and a pass 2 with no lock, or a lock the parser refuses. It reads the lock with `artifact.ReadLock` and judges each pin with `LockPin.Exact` (artifact v0.107.0), so the lock reader and the gate cannot disagree: a project is matched by its whole name, the attribute order, line breaks and a duplicate key are the parser's business (a duplicate key is not refused: the last one wins, as in zpkb, and the gate judges that winning pin), the gate runs as a binary built beforehand (`PASS2PINS`), never `go run`, and the exact grammar is the one documented on `artifact.ValidateExactVersion` (first byte a digit, then `[0-9A-Za-z._+-]`, no `x` segment; so `v1.2.3`, `1~rc1`, `~1`, `latest` and `1.x` are refused) |

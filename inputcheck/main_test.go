@@ -927,6 +927,8 @@ func TestVerificationOffIsRefusedOnSeedPasses(t *testing.T) {
 	seeded := okTo("oci://127.0.0.1:5000/seed")
 	seeded.Flags["bootstrap"] = "seed"
 	seeded.MaxVersions = "1"
+	seeded.Recipes = pass1g
+	withSet(t, fixtureSet(t))
 	mustValidate(t, seeded) // positive control
 	seeded.Verify = "1"
 	mustValidate(t, seeded)
