@@ -30,7 +30,7 @@ zpkb             = "v0.157.1"
 platform         = "linux/x86-64"
 generated        = "2026-12-19T20:00:42Z"
 pantry           = "1879069619956097ab80525b9c27ad15f1f07229"
-overlay          = "2ff65d02133b8a3ce3cecf0260d3ab56df01ac5c"
+overlay          = "d4366437b7b83a2f5019e5e4ed941f851287c786"
 overrides        = "sha256:733c9772bd38e5c37e97d6642866a24225b0edba204c4869c1a1eb1d1348b4de"
 pinned           = "recipes"
 roots            = ["curl.se@=8.24.0", "freedesktop.org/pkg-config", "gnu.org/autoconf", "gnu.org/automake", "gnu.org/bash", "gnu.org/binutils", "gnu.org/bison", "gnu.org/coreutils", "gnu.org/diffutils", "gnu.org/findutils", "gnu.org/gawk@~5.3", "gnu.org/gcc/libstdcxx", "gnu.org/glibc", "gnu.org/grep", "gnu.org/gzip", "gnu.org/help2man", "gnu.org/libtool", "gnu.org/m4", "gnu.org/make", "gnu.org/patch", "gnu.org/sed", "gnu.org/tar", "gnu.org/texinfo", "kernel.org/linux-headers", "llvm.org", "libcxx.llvm.org", "go.dev@=1.27.5", "cmake.org", "rsync.samba.org", "libexpat.github.io", "tukaani.org/xz", "gnu.org/mpc", "python.org", "ninja-build.org", "lz4.org"]
