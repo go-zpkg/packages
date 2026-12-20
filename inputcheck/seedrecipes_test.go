@@ -10,11 +10,20 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/go-zpkg/packages/builder"
 )
 
-// pass1g is the recipes input of seed pass 1g (run 47535973252): the 25 members
-// of go-zpkg/base-toolchain, libcxx.llvm.org and go.dev.
-const pass1g = "curl.se freedesktop.org/pkg-config gnu.org/autoconf gnu.org/automake gnu.org/bash gnu.org/binutils gnu.org/bison gnu.org/coreutils gnu.org/diffutils gnu.org/findutils gnu.org/gawk gnu.org/gcc/libstdcxx gnu.org/glibc gnu.org/grep gnu.org/gzip gnu.org/help2man gnu.org/libtool gnu.org/m4 gnu.org/make gnu.org/patch gnu.org/sed gnu.org/tar gnu.org/texinfo kernel.org/linux-headers llvm.org libcxx.llvm.org go.dev"
+// pass1g is the recipes input of seed pass 1g with the constraints it lacked.
+var pass1g = strings.NewReplacer(
+	" gnu.org/gawk ", " gnu.org/gawk@~5.3 ",
+	" kernel.org/linux-headers ", " kernel.org/linux-headers@~7.2 ",
+).Replace(pass1gBare)
+
+// pass1gBare is the recipes input of seed pass 1g as dispatched (run
+// 50250599332): the 25 members of go-zpkg/base-toolchain, libcxx.llvm.org and
+// go.dev, none constrained. It built gawk 5.4.2, which pass 2f refused.
+const pass1gBare = "curl.se freedesktop.org/pkg-config gnu.org/autoconf gnu.org/automake gnu.org/bash gnu.org/binutils gnu.org/bison gnu.org/coreutils gnu.org/diffutils gnu.org/findutils gnu.org/gawk gnu.org/gcc/libstdcxx gnu.org/glibc gnu.org/grep gnu.org/gzip gnu.org/help2man gnu.org/libtool gnu.org/m4 gnu.org/make gnu.org/patch gnu.org/sed gnu.org/tar gnu.org/texinfo kernel.org/linux-headers llvm.org libcxx.llvm.org go.dev"
 
 // withSet replaces the network read of the set with the committed fixture, and
 // records the ref it was asked for.
@@ -49,6 +58,57 @@ func TestSeedPass1gRecipesPass(t *testing.T) {
 	in.OverlayRef = "ff7a8b2966e980894993dcefb54572ad77da2946"
 	if _, err := Validate(in); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The list pass 1g was dispatched with: complete, and refused for the two
+// constraints it drops.
+func TestSeedPass1gAsDispatchedIsRefused(t *testing.T) {
+	withSet(t, fixtureSet(t))
+	in := seedIn()
+	in.Recipes = pass1gBare
+	_, err := Validate(in)
+	if codeOf(err) != codeSeedRecipesUnconstrained {
+		t.Fatalf("err = %v, want %s", err, codeSeedRecipesUnconstrained)
+	}
+	for _, want := range []string{"write gnu.org/gawk@~5.3", "write kernel.org/linux-headers@~7.2", "zpkb's base toolchain asks", "builder/toolchain.txt asks"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the message lacks %q: %v", want, err)
+		}
+	}
+}
+
+// With no readable constraints, a good list is refused rather than waved through.
+func TestSeedRecipesWithoutReadableConstraintsIsRefused(t *testing.T) {
+	withSet(t, fixtureSet(t))
+	old := builder.Toolchain
+	t.Cleanup(func() { builder.Toolchain = old })
+	builder.Toolchain = "# nothing\n"
+	in := seedIn()
+	in.Recipes = pass1g
+	if _, err := Validate(in); err == nil || !strings.Contains(err.Error(), "builder/toolchain.txt names no package") {
+		t.Fatalf("err = %v, want the unreadable list named", err)
+	}
+}
+
+func TestSeedRecipesConstraintSpellings(t *testing.T) {
+	withSet(t, fixtureSet(t))
+	for gawk, ok := range map[string]bool{
+		"gnu.org/gawk@~5.3":              true,
+		"gnu.org/gawk@=5.3.2":            true,
+		"gnu.org/gawk":                   false,
+		"gnu.org/gawk@^5.3":              false,
+		"gnu.org/gawk@~5.3 gnu.org/gawk": false,
+	} {
+		in := seedIn()
+		in.Recipes = strings.Replace(pass1g, "gnu.org/gawk@~5.3", gawk, 1)
+		want := codeSeedRecipesUnconstrained
+		if ok {
+			want = ""
+		}
+		if _, err := Validate(in); codeOf(err) != want || (err == nil) != ok {
+			t.Errorf("%s: err = %v, want code %q", gawk, err, want)
+		}
 	}
 }
 
@@ -206,6 +266,10 @@ func TestEmittedRefusalCodesEqualDocumentedCodes(t *testing.T) {
 	incomplete.Recipes = "gnu.org/make"
 	reached := map[string]bool{}
 	_, err = Validate(incomplete)
+	reached[codeOf(err)] = true
+	bare := seedIn()
+	bare.Recipes = pass1gBare
+	_, err = Validate(bare)
 	reached[codeOf(err)] = true
 	withSet(t, func(string) ([]byte, error) { return nil, errors.New("down") })
 	unread := seedIn()

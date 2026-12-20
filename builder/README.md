@@ -81,14 +81,17 @@ this table is a list and not a lookup:
 The pass-1 list is no longer typed by hand. `go run ./seedlist/cmd/seedlist
 --overlay <go-zpkg/recipes checkout at the overlay_ref>` prints it, in
 `seed/order.txt` order: the members of the set `go-zpkg/base-toolchain`, the
-four ambient projects and `go.dev`. inputcheck refuses a `bootstrap=seed`
-dispatch whose `recipes` omits one of them, with one of these codes (a test
-holds this table equal to the codes inputcheck can emit):
+four ambient projects and `go.dev`, each with the version constraint the
+toolchain puts on it (`gnu.org/gawk@~5.3`). inputcheck refuses a
+`bootstrap=seed` dispatch whose `recipes` omits one of them or drops a
+constraint, with one of these codes (a test holds this table equal to the codes
+inputcheck can emit):
 
 <!-- inputcheck-codes -->
 | code | meaning |
 |---|---|
 | `SEED-RECIPES-INCOMPLETE` | `bootstrap=seed` with a `recipes` list that omits a member of the pass-1 list; the message names every omitted project |
+| `SEED-RECIPES-UNCONSTRAINED` | `bootstrap=seed` with a `recipes` list that names a project without the constraint zpkb's base toolchain or `builder/toolchain.txt` puts on it. A pass builds one version of each project, so a bare `gnu.org/gawk` builds 5.4.x and the next pass fails with `no version of gnu.org/gawk satisfies "~5.3"`. Accepted: the constraint itself (`gnu.org/gawk@~5.3`) or an exact version that satisfies it (`gnu.org/gawk@=5.3.2`). Refused: any other form, `@5.3.2` and `@^5.3` included (both allow 5.4). The message gives the spelling to write and the list that asks for it |
 | `SEED-RECIPES-UNREAD` | the set `go-zpkg/base-toolchain` could not be read at `overlay_ref`, so the list cannot be judged; a refusal, never a pass |
 | `SEED-LOCK-OVERRIDES-RECIPES` | `bootstrap=seed` with a `lock`: the build step lets the lock replace `recipes`, so the list judged would not be the list built; blank `lock` and name the projects in `recipes` |
 | `PASS2-AMBIENT-MISSING` | a pass-2 dispatch (a `pass1-ledger` entry in `extra_trusted_keys`) whose `recipes` omit one of the four ambient projects: refused before a runner is taken instead of by zpkb's `FACTORY-AMBIENT-MISSING` after setup; it judges what zpkb judges and no more: blank `recipes`, a `lock`, `test_only` and `mirror_from` are not judged |

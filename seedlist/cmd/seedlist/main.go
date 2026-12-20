@@ -5,7 +5,8 @@
 //	seedlist --overlay <recipes clone> [--order seed/order.txt] [--set go-zpkg/base-toolchain]
 //
 // The overlay is a checkout of go-zpkg/recipes at the overlay_ref being
-// dispatched; the list is the union described in package seedlist.
+// dispatched; the list is the union described in package seedlist, each project
+// spelled with the version constraint the toolchain puts on it, if any.
 package main
 
 import (
@@ -65,7 +66,11 @@ func RootCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			list := seedlist.InOrder(seedlist.Union(members), ordered)
+			cons, err := seedlist.ToolchainConstraints()
+			if err != nil {
+				return err
+			}
+			list := seedlist.Spell(seedlist.InOrder(seedlist.Union(members), ordered), cons)
 			fmt.Fprintln(cmd.OutOrStdout(), strings.Join(list, " "))
 			return nil
 		},

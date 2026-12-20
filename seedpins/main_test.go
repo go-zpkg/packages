@@ -8,6 +8,7 @@ import (
 	"testing"
 	"testing/iotest"
 
+	"github.com/go-zpkg/packages/seedlist"
 	"github.com/go-zpkg/zpkb/build"
 )
 
@@ -92,7 +93,7 @@ func TestAnEmptyOrderIsAnError(t *testing.T) {
 // The constraints come from zpkb, never from a copy here — a second "~5.3" in
 // this repository would be right until zpkb moved and then wrong silently.
 func TestTheConstraintsComeFromZpkb(t *testing.T) {
-	got, err := constrainedToolchain(build.BaseToolchain())
+	got, err := seedlist.Constrained(build.BaseToolchain())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,10 +163,10 @@ func TestMainReportsThroughOsExit(t *testing.T) {
 // A zpkb entry that is a bare constraint names no project. It cannot happen
 // today; a refusal nobody can exercise is a refusal nobody has read.
 func TestABaseToolchainEntryWithNoProjectIsRefused(t *testing.T) {
-	if _, err := constrainedToolchain([]string{"~1.2"}); err == nil {
+	if _, err := seedlist.Constrained([]string{"~1.2"}); err == nil {
 		t.Error("want a refusal for an entry with no project")
 	}
-	got, err := constrainedToolchain([]string{"a.org", "b.org~2"})
+	got, err := seedlist.Constrained([]string{"a.org", "b.org~2"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,52 +199,6 @@ func TestRunRefusesAMalformedToolchain(t *testing.T) {
 // use it, so they go on asking exactly the question they were written for.
 func zpkbOnly() []toolchainSource {
 	return []toolchainSource{{name: "zpkb's base toolchain", specs: build.BaseToolchain()}}
-}
-
-// builder/toolchain.txt is mostly comment: entries carry a trailing `# why`,
-// and several explanations run over lines of their own. A parser that took a
-// comment line for a package would demand a pin on `#`.
-func TestParseBuilderToolchainIgnoresComments(t *testing.T) {
-	const in = `# the build toolchain, artifacts only
-
-llvm.org                    # clang, lld, compiler-rt
-kernel.org/linux-headers@~7.2
-                            # PINNED so every architecture stages the SAME
-                            # headers.
-gnu.org/tar
-`
-	got, err := parseBuilderToolchain(strings.NewReader(in), "toolchain.txt")
-	if err != nil {
-		t.Fatal(err)
-	}
-	// pkgspec form: the `@` comes off, because zpkb's list writes it that way
-	// and the comparison has to see one shape.
-	want := []string{"llvm.org", "kernel.org/linux-headers~7.2", "gnu.org/tar"}
-	if len(got) != len(want) {
-		t.Fatalf("got %q, want %q", got, want)
-	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Errorf("entry %d = %q, want %q", i, got[i], want[i])
-		}
-	}
-}
-
-// All comment and no package: an empty toolchain agrees with every order,
-// which is the silent pass this whole command exists to prevent.
-func TestParseBuilderToolchainRefusesAnEmptyList(t *testing.T) {
-	_, err := parseBuilderToolchain(strings.NewReader("# nothing here\n\n"), "toolchain.txt")
-	if err == nil || !strings.Contains(err.Error(), "names no package") {
-		t.Errorf("err = %v, want a refusal naming the empty list", err)
-	}
-}
-
-// A read that fails mid-file must not be read as a shorter toolchain.
-func TestParseBuilderToolchainSurfacesAReadFailure(t *testing.T) {
-	_, err := parseBuilderToolchain(iotest.TimeoutReader(strings.NewReader("llvm.org\ngnu.org/tar\n")), "toolchain.txt")
-	if err == nil {
-		t.Error("a truncated toolchain read without error")
-	}
 }
 
 // Two lists pinning one package to two versions. It cannot happen today — zpkb
