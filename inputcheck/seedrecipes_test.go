@@ -86,7 +86,7 @@ func TestSeedRecipesWithoutReadableConstraintsIsRefused(t *testing.T) {
 	builder.Toolchain = "# nothing\n"
 	in := seedIn()
 	in.Recipes = pass1g
-	if _, err := Validate(in); err == nil || !strings.Contains(err.Error(), "builder/toolchain.txt names no package") {
+	if _, err := Validate(in); codeOf(err) != codeSeedRecipesUnread || !strings.Contains(err.Error(), "builder/toolchain.txt names no package") {
 		t.Fatalf("err = %v, want the unreadable list named", err)
 	}
 }
@@ -223,17 +223,30 @@ func TestSeedRecipesIsRefusedWhenTheSetCannotBeRead(t *testing.T) {
 	}
 }
 
-// A blank recipes input is the file's own list, and a run that is not a seed
-// pass is never judged: neither may reach the network.
-func TestSeedRecipesOnlyJudgesASeedPassWithAList(t *testing.T) {
+// A seed pass that names no recipes would build recipes.txt, where gawk has no
+// constraint: refused, and without reaching the network.
+func TestSeedWithBlankRecipesIsRefused(t *testing.T) {
 	withSet(t, func(string) ([]byte, error) { t.Fatal("the set was read"); return nil, nil })
-	if _, err := Validate(seedIn()); err != nil {
-		t.Fatal(err)
+	for _, blank := range []string{"", "  "} {
+		in := seedIn()
+		in.Recipes = blank
+		_, err := Validate(in)
+		if codeOf(err) != codeSeedRecipesBlank || !strings.Contains(err.Error(), "recipes.txt") {
+			t.Errorf("recipes %q: err = %v, want %s naming recipes.txt", blank, err, codeSeedRecipesBlank)
+		}
 	}
-	in := okTo(lanDest)
-	in.Recipes = "lz4.org"
-	if _, err := Validate(in); err != nil {
-		t.Fatal(err)
+}
+
+// A run that is not a seed pass is never judged, with or without a list, and
+// does not reach the network.
+func TestSeedRecipesOnlyJudgesASeedPass(t *testing.T) {
+	withSet(t, func(string) ([]byte, error) { t.Fatal("the set was read"); return nil, nil })
+	for _, recipes := range []string{"", "lz4.org"} {
+		in := okTo(lanDest)
+		in.Recipes = recipes
+		if _, err := Validate(in); err != nil {
+			t.Errorf("recipes %q: %v", recipes, err)
+		}
 	}
 }
 
@@ -275,6 +288,10 @@ func TestEmittedRefusalCodesEqualDocumentedCodes(t *testing.T) {
 	unread := seedIn()
 	unread.Recipes = pass1g
 	_, err = Validate(unread)
+	reached[codeOf(err)] = true
+	blank := seedIn()
+	blank.Recipes = ""
+	_, err = Validate(blank)
 	reached[codeOf(err)] = true
 	_, err = Validate(seedLockIn())
 	reached[codeOf(err)] = true
@@ -325,9 +342,9 @@ func TestSeedWithALockIsRefused(t *testing.T) {
 	if codeOf(err) != codeSeedLockOverrides {
 		t.Fatalf("err = %v, want %s", err, codeSeedLockOverrides)
 	}
+	withSet(t, fixtureSet(t))
 	in := seedLockIn()
 	in.Lock = ""
-	in.Recipes = ""
 	if _, err := Validate(in); err != nil {
 		t.Errorf("a blank lock is no lock: %v", err)
 	}
