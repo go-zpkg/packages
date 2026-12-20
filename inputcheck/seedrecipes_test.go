@@ -10,6 +10,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/go-zpkg/packages/builder"
 )
 
 // pass1g is the recipes input of seed pass 1g with the constraints it lacked.
@@ -73,6 +75,19 @@ func TestSeedPass1gAsDispatchedIsRefused(t *testing.T) {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the message lacks %q: %v", want, err)
 		}
+	}
+}
+
+// With no readable constraints, a good list is refused rather than waved through.
+func TestSeedRecipesWithoutReadableConstraintsIsRefused(t *testing.T) {
+	withSet(t, fixtureSet(t))
+	old := builder.Toolchain
+	t.Cleanup(func() { builder.Toolchain = old })
+	builder.Toolchain = "# nothing\n"
+	in := seedIn()
+	in.Recipes = pass1g
+	if _, err := Validate(in); err == nil || !strings.Contains(err.Error(), "builder/toolchain.txt names no package") {
+		t.Fatalf("err = %v, want the unreadable list named", err)
 	}
 }
 

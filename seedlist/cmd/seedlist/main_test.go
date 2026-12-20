@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/go-zpkg/packages/builder"
 )
 
 func overlayWith(t *testing.T, hcl string) string {
@@ -75,6 +77,20 @@ func TestEachFailureNamesItsOwnCause(t *testing.T) {
 		if code := run(c.args, &out, &errb); code != 1 || !strings.Contains(errb.String(), c.say) || out.Len() != 0 {
 			t.Errorf("%s: exit %d, stdout %q, stderr %q, want it to say %q", name, code, out.String(), errb.String(), c.say)
 		}
+	}
+}
+
+// Printing the bare names when the constraints cannot be read would hand out the
+// list inputcheck refuses.
+func TestPrintsNothingWithoutReadableConstraints(t *testing.T) {
+	old := builder.Toolchain
+	t.Cleanup(func() { builder.Toolchain = old })
+	builder.Toolchain = "# nothing\n"
+	ov := overlayWith(t, "members = {\n \"b.org\" = \"*\"\n}\n")
+	var out, errb bytes.Buffer
+	code := run([]string{"--overlay", ov, "--order", orderFile(t, "b.org\n")}, &out, &errb)
+	if code != 1 || !strings.Contains(errb.String(), "builder/toolchain.txt names no package") || out.Len() != 0 {
+		t.Errorf("exit %d, stdout %q, stderr %q", code, out.String(), errb.String())
 	}
 }
 

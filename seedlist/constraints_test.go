@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/go-zpkg/packages/builder"
 )
 
 // The two lists are read live: gawk comes from zpkb, linux-headers from
@@ -24,6 +26,17 @@ func TestToolchainConstraintsReadsBothLists(t *testing.T) {
 	}
 	if c, ok := cons["gnu.org/m4"]; ok {
 		t.Errorf("gnu.org/m4 is not constrained, got %+v", c)
+	}
+}
+
+// A list that names nothing would constrain less and agree with more.
+func TestToolchainConstraintsRefusesAnEmptyBuilderList(t *testing.T) {
+	old := builder.Toolchain
+	t.Cleanup(func() { builder.Toolchain = old })
+	builder.Toolchain = "# nothing\n"
+	cons, err := ToolchainConstraints()
+	if err == nil || !strings.Contains(err.Error(), "builder/toolchain.txt names no package") || cons != nil {
+		t.Errorf("got %v, %v", cons, err)
 	}
 }
 
