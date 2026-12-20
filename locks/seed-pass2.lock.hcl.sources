@@ -1,5 +1,5 @@
 zpkb-sources 2
-lock d217f476e0e5648e22e127f67f4205959bb15385b15f83f07045c885287698ff
+lock 99b73aebf602a15364499bae566b118ee9865d28ba5d82d31a0da27561f16eeb
 source bytereef.org/mpdecimal 96d33abb4bb0070c7be0fed4246cd38416188325f820468214471938545b1ac8 https://www.bytereef.org/software/mpdecimal/releases/mpdecimal-4.0.1.tar.gz
 source cmake.org a79bf33cbe05686fdf79c2bbbcfe5e8e62ad16d3d540fa737cbedfeed41fb69e https://cmake.org/files/v4.5/cmake-4.5.1.tar.gz
 source curl.se fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174 https://curl.se/download/curl-8.24.0.tar.xz

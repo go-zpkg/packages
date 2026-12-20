@@ -28,7 +28,7 @@
 lockfile_version = 1
 zpkb             = "v0.157.1"
 platform         = "linux/x86-64"
-generated        = "2026-12-19T20:00:42Z"
+generated        = "2026-12-20T01:58:59Z"
 pantry           = "1879069619956097ab80525b9c27ad15f1f07229"
 overlay          = "d4366437b7b83a2f5019e5e4ed941f851287c786"
 overrides        = "sha256:733c9772bd38e5c37e97d6642866a24225b0edba204c4869c1a1eb1d1348b4de"
@@ -55,7 +55,7 @@ locked = {
   "gnu.org/gawk" = { version = "5.3.2", spec = "sha256:22c80ae0f7b5afc47949d2b6e5125b11edf34ce4f1418e3c041788d24c7ad05d", tag = "gawk-5.3.2.tar.xz" }
   "gnu.org/gcc/libstdcxx" = { version = "16.2.0", spec = "sha256:0822132a50051830dd02437b4eb30833d52b0a572dac67a7a3274368e232fe49", tag = "gcc-16.2.0" }
   "gnu.org/gettext" = { version = "1.0", spec = "sha256:3f1cf2a459d5ecbdcd383cda27a5cdbd6be0fa101e6824cbbe5cbcb808a76d1e", tag = "gettext-1.0.tar.xz" }
-  "gnu.org/glibc" = { version = "2.44", spec = "sha256:ca494b3bb14ea38f05981117c930d19e392fce2693e9f4a2cda569f8a2fb4c1b", tag = "glibc-2.44.tar.xz" }
+  "gnu.org/glibc" = { version = "2.44", spec = "sha256:b485c6f730a162a1008d5bba765fc52d83daf24b5d8bcddc6d194e19d5b52a04", tag = "glibc-2.44.tar.xz" }
   "gnu.org/gmp" = { version = "6.3.0", spec = "sha256:2550501a33b8775299181c07cc41ddf31d718a1b401fbbea05ecb14fc52c9af7", tag = "gmp-6.3.0.tar.xz" }
   "gnu.org/grep" = { version = "3.12", spec = "sha256:21a21fad988bf6d43c702eb357d6d3cd4656216ac7496c538a99e4e72b5eb066", tag = "grep-3.12.tar.xz" }
   "gnu.org/gzip" = { version = "1.15", spec = "sha256:e87c6c8a1715ae26b2bad6e90dc66ac3bab82650eaa9b48261295c9f2db2c260", tag = "gzip-1.15.tar.xz" }
@@ -75,7 +75,7 @@ locked = {
   "go.dev" = { version = "1.27.5", spec = "sha256:6f31680c4e624b2267465c9bf6d508059d170b8377502f67d6a3a97c05cd24ce", tag = "go1.27.5" }
   "invisible-island.net/ncurses" = { version = "6.6", spec = "sha256:2c7569c980362f94ff295e03d31bf51f1424d8cc338a1aa58e28f8d8e0308adf", tag = "ncurses-6.6.tar.gz" }
   "kernel.org/linux-headers" = { version = "7.2.15", spec = "sha256:4ee775a13fe85e55c1073a8eec5b6c8d60fce5e0f68ac13fa4bd155a942107df", tag = "linux-7.2.15.tar.xz" }
-  "libcxx.llvm.org" = { version = "23.1.8", spec = "sha256:eb7bf063587ae5a240f0f132d5b378035987dbd6aac1d5e404047d5f3dc7dd94", tag = "llvmorg-23.1.8" }
+  "libcxx.llvm.org" = { version = "23.1.8", spec = "sha256:41b417395c7bce48c97ac57dab8ed83697d58d7cfd2a0385dc2ac71bf6786cd9", tag = "llvmorg-23.1.8" }
   "libexpat.github.io" = { version = "2.11.0", spec = "sha256:e08cc45ad37678bf1721ffcec9d7e000d7822c1c7c7a534afdd3eaacf2434c6d", tag = "R_2_11_0" }
   "llvm.org" = { version = "23.1.8", spec = "sha256:8ad83c50f7a68646565a84698cc97f74ab046caa496da5344d667e76220bee68", tag = "llvmorg-23.1.8" }
   "lz4.org" = { version = "1.11.1", spec = "sha256:e78babc0f57598158fc03f87eaecd7ce1e6e3725de08339044c275669bd6104f", tag = "v1.11.1" }
