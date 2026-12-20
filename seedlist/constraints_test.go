@@ -1,10 +1,12 @@
 package seedlist
 
 import (
+	"errors"
 	"os"
 	"reflect"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/go-zpkg/packages/builder"
 )
@@ -37,6 +39,45 @@ func TestToolchainConstraintsRefusesAnEmptyBuilderList(t *testing.T) {
 	cons, err := ToolchainConstraints()
 	if err == nil || !strings.Contains(err.Error(), "builder/toolchain.txt names no package") || cons != nil {
 		t.Errorf("got %v, %v", cons, err)
+	}
+}
+
+// builder/toolchain.txt is mostly comment: entries carry a trailing `# why`,
+// and several explanations run over lines of their own. A parser that took a
+// comment line for a package would demand a pin on `#`.
+func TestParseBuilderToolchainIgnoresComments(t *testing.T) {
+	const in = `# the build toolchain, artifacts only
+
+llvm.org                    # clang, lld, compiler-rt
+kernel.org/linux-headers@~7.2
+                            # PINNED so every architecture stages the SAME
+                            # headers.
+gnu.org/tar
+`
+	got, err := ParseBuilderToolchain(strings.NewReader(in), "toolchain.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// pkgspec form: the `@` comes off, because zpkb's list writes it that way
+	// and the comparison has to see one shape.
+	if want := []string{"llvm.org", "kernel.org/linux-headers~7.2", "gnu.org/tar"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// All comment and no package: an empty toolchain agrees with every order.
+func TestParseBuilderToolchainRefusesAnEmptyList(t *testing.T) {
+	_, err := ParseBuilderToolchain(strings.NewReader("# nothing here\n\n"), "toolchain.txt")
+	if err == nil || !strings.Contains(err.Error(), "names no package") {
+		t.Errorf("err = %v, want a refusal naming the empty list", err)
+	}
+}
+
+// A read that fails mid-file must not be read as a shorter toolchain.
+func TestParseBuilderToolchainSurfacesAReadFailure(t *testing.T) {
+	_, err := ParseBuilderToolchain(iotest.TimeoutReader(strings.NewReader("llvm.org\ngnu.org/tar\n")), "toolchain.txt")
+	if !errors.Is(err, iotest.ErrTimeout) {
+		t.Errorf("err = %v, want the read failure", err)
 	}
 }
 

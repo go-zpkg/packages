@@ -201,52 +201,6 @@ func zpkbOnly() []toolchainSource {
 	return []toolchainSource{{name: "zpkb's base toolchain", specs: build.BaseToolchain()}}
 }
 
-// builder/toolchain.txt is mostly comment: entries carry a trailing `# why`,
-// and several explanations run over lines of their own. A parser that took a
-// comment line for a package would demand a pin on `#`.
-func TestParseBuilderToolchainIgnoresComments(t *testing.T) {
-	const in = `# the build toolchain, artifacts only
-
-llvm.org                    # clang, lld, compiler-rt
-kernel.org/linux-headers@~7.2
-                            # PINNED so every architecture stages the SAME
-                            # headers.
-gnu.org/tar
-`
-	got, err := seedlist.ParseBuilderToolchain(strings.NewReader(in), "toolchain.txt")
-	if err != nil {
-		t.Fatal(err)
-	}
-	// pkgspec form: the `@` comes off, because zpkb's list writes it that way
-	// and the comparison has to see one shape.
-	want := []string{"llvm.org", "kernel.org/linux-headers~7.2", "gnu.org/tar"}
-	if len(got) != len(want) {
-		t.Fatalf("got %q, want %q", got, want)
-	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Errorf("entry %d = %q, want %q", i, got[i], want[i])
-		}
-	}
-}
-
-// All comment and no package: an empty toolchain agrees with every order,
-// which is the silent pass this whole command exists to prevent.
-func TestParseBuilderToolchainRefusesAnEmptyList(t *testing.T) {
-	_, err := seedlist.ParseBuilderToolchain(strings.NewReader("# nothing here\n\n"), "toolchain.txt")
-	if err == nil || !strings.Contains(err.Error(), "names no package") {
-		t.Errorf("err = %v, want a refusal naming the empty list", err)
-	}
-}
-
-// A read that fails mid-file must not be read as a shorter toolchain.
-func TestParseBuilderToolchainSurfacesAReadFailure(t *testing.T) {
-	_, err := seedlist.ParseBuilderToolchain(iotest.TimeoutReader(strings.NewReader("llvm.org\ngnu.org/tar\n")), "toolchain.txt")
-	if err == nil {
-		t.Error("a truncated toolchain read without error")
-	}
-}
-
 // Two lists pinning one package to two versions. It cannot happen today — zpkb
 // constrains gawk and perl, builder/toolchain.txt constrains linux-headers —
 // and it is the next thing to go wrong when somebody pins the same package
